@@ -208,7 +208,10 @@ function runRoute() {
 $('#rGo').addEventListener('click', () => { readRouteForm(); if (runRoute() && isNarrow()) $('#panel').classList.remove('open'); });
 
 // ---------- 시간표 연동 ----------
-let timetable = store.get('du_tt', []);
+// 저장된 시간표는 형식을 검사해 이상한 값은 버림 (기기 저장소를 직접 고쳐도 화면이 깨지지 않게)
+const okTT = (c) => c && typeof c === 'object' && typeof c.id === 'string' && c.id.length < 40 && typeof c.name === 'string' && c.name.length <= 60
+  && Number.isInteger(c.day) && c.day >= 0 && c.day <= 6 && /^\d{2}:\d{2}$/.test(c.start) && typeof c.building === 'string' && (c.room == null || (typeof c.room === 'string' && c.room.length <= 20));
+let timetable = (Array.isArray(store.get('du_tt', [])) ? store.get('du_tt', []) : []).filter(okTT);
 function renderTimetable() {
   $('#ttDay').innerHTML = t('days').map((d, i) => opt(i, d, i === new Date().getDay())).join('');
   $('#ttBuilding').innerHTML = NAMED.map((b) => opt(b.id, nm(b))).join('');
@@ -216,7 +219,7 @@ function renderTimetable() {
   const days = t('days');
   const sorted = [...timetable].sort((a, b) => a.day - b.day || a.start.localeCompare(b.start));
   $('#ttList').innerHTML = sorted.length
-    ? sorted.map((c) => `<li><span><b>${esc(c.name)}</b> ${days[c.day]} ${esc(c.start)} · ${esc(nm(byId(c.building)))} ${esc(c.room || '')}</span><button class="x" data-del="${c.id}" aria-label="delete">×</button></li>`).join('')
+    ? sorted.map((c) => `<li><span><b>${esc(c.name)}</b> ${days[c.day]} ${esc(c.start)} · ${esc(nm(byId(c.building)))} ${esc(c.room || '')}</span><button class="x" data-del="${esc(c.id)}" aria-label="delete">×</button></li>`).join('')
     : '';
   $$('[data-del]').forEach((b) => (b.onclick = () => { timetable = timetable.filter((c) => c.id !== b.dataset.del); store.set('du_tt', timetable); renderTimetable(); }));
 }
@@ -314,9 +317,9 @@ async function setView(v) {
     if (!kakaoMapReady) {
       kakaoMapReady = true;
       const base = import.meta.env.BASE_URL;
-      $('#map').innerHTML = `<iframe class="kakaoFrame" title="카카오맵" src="${base}kakao-map.html"></iframe>
-        <div class="mapLinks"><a href="https://map.kakao.com/?itemId=17561073" target="_blank" rel="noopener">${esc(t('kakaoOpen'))}</a>
-        <a href="https://map.kakao.com/?from=roughmap&amp;eName=%EB%8C%80%EA%B5%AC%EB%8C%80%ED%95%99%EA%B5%90%EA%B2%BD%EC%82%B0%EC%BA%A0%ED%8D%BC%EC%8A%A4%20%EC%84%B1%EC%82%B0%ED%99%80&amp;eX=917813.0&amp;eY=672222.0" target="_blank" rel="noopener">${esc(t('kakaoRoute'))}</a></div>
+      $('#map').innerHTML = `<iframe class="kakaoFrame" title="카카오맵" src="${base}kakao-map.html" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox" referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        <div class="mapLinks"><a href="https://map.kakao.com/?itemId=17561073" target="_blank" rel="noopener noreferrer">${esc(t('kakaoOpen'))}</a>
+        <a href="https://map.kakao.com/?from=roughmap&amp;eName=%EB%8C%80%EA%B5%AC%EB%8C%80%ED%95%99%EA%B5%90%EA%B2%BD%EC%82%B0%EC%BA%A0%ED%8D%BC%EC%8A%A4%20%EC%84%B1%EC%82%B0%ED%99%80&amp;eX=917813.0&amp;eY=672222.0" target="_blank" rel="noopener noreferrer">${esc(t('kakaoRoute'))}</a></div>
         <small class="mapNote">${esc(t('mapNote'))}</small>`;
     }
   }

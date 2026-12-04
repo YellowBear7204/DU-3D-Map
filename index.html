@@ -2,6 +2,8 @@
 <html lang="ko">
 <head>
   <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self'; frame-src 'self'; worker-src 'self' blob:; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'" />
+  <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0f1b33" />
   <meta name="description" content="대구대학교 경산캠퍼스 3D 지도 · 건물/층 안내, 배리어 프리·우천 경로, 시간표 연동, 라운지 혼잡도" />
@@ -105,17 +107,7 @@
       </aside>
     </main>
   </div>
-  <script>
-    // 배포 직후 옛 페이지가 캐시에서 열려 스크립트를 못 찾으면 한 번 새로고침
-    window.addEventListener('error', function (e) {
-      var t = e.target;
-      if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK') && !sessionStorage.getItem('du_reloaded')) {
-        sessionStorage.setItem('du_reloaded', '1');
-        location.replace(location.pathname + '?r=' + Date.now());
-      }
-    }, true);
-    window.addEventListener('load', function () { setTimeout(function () { sessionStorage.removeItem('du_reloaded'); }, 5000); });
-  </script>
+  <script src="./reload-guard.js"></script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

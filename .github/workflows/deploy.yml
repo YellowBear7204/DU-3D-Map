@@ -5,10 +5,9 @@ on:
     branches: [main]
   workflow_dispatch:
 
+# 기본은 읽기만. 작업마다 필요한 권한만 따로 줌
 permissions:
-  contents: write
-  pages: write
-  id-token: write
+  contents: read
 
 concurrency:
   group: deploy
@@ -18,11 +17,17 @@ jobs:
   web:
     name: 웹 사이트 (GitHub Pages)
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -39,8 +44,12 @@ jobs:
   apk:
     name: 안드로이드 APK
     runs-on: ubuntu-latest
+    permissions:
+      contents: write # 릴리스에 APK 올리기
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: 22
