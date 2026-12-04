@@ -111,3 +111,5 @@ body.force-mobile #panel.open { transform: none; }
 body.force-mobile #grab { display: block; border: 0; background: none; padding: 8px 0 2px; cursor: pointer; }
 body.force-mobile #grab span { display: block; width: 44px; height: 5px; border-radius: 3px; background: #cbd5e1; margin: 0 auto; }
 body.force-mobile .est-note { bottom: 104px; right: 12px; }
+
+.label.landmark { font-size: 11px; color: #1e3a8a; font-weight: 700; text-shadow: 0 0 3px #fff, 0 0 3px #fff; pointer-events: none; }

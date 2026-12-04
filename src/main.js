@@ -1,7 +1,7 @@
 import './style.css';
-import { CAMPUS, COLLEGES, BUILDINGS, NODES, roomsOf } from './data.js';
+import { CAMPUS, COLLEGES, BUILDINGS, GATES, roomsOf } from './data.js';
 import { t, nm, getLang, setLang } from './i18n.js';
-import { findRoute } from './route.js';
+import { findRoute, placeOf } from './route.js';
 import { CampusScene } from './scene.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -19,10 +19,11 @@ const scene = new CampusScene($('#three'), { onPick: (id) => selectBuilding(id, 
 
 // ---------- 공통 ----------
 function opt(value, label, sel) { return `<option value="${esc(value)}"${sel ? ' selected' : ''}>${esc(label)}</option>`; }
+const NAMED = BUILDINGS.filter((b) => b.named && !b.field);
 function buildingOptions(sel, withGates = false) {
   let h = '';
-  if (withGates) h += ['gate_main', 'gate_west', 'gate_east'].map((g) => opt(g, nm(NODES[g]), sel === g)).join('');
-  return h + BUILDINGS.map((b) => opt('b_' + b.id, nm(b), sel === 'b_' + b.id)).join('');
+  if (withGates) h += GATES.map((g) => opt(g.id, nm(g), sel === g.id)).join('');
+  return h + NAMED.map((b) => opt(b.id, nm(b), sel === b.id)).join('');
 }
 function floorOptions(b, sel, withAll) {
   let h = withAll ? opt(0, t('allFloors'), !sel) : '';
@@ -58,7 +59,7 @@ $('#grab').addEventListener('click', () => $('#panel').classList.toggle('open'))
 function renderExplore() {
   const cSel = $('#selCollege'), bSel = $('#selBuilding'), fSel = $('#selFloor');
   cSel.innerHTML = opt('', t('all'), !state.college) + COLLEGES.map((c) => opt(c.id, nm(c), state.college === c.id)).join('');
-  const list = BUILDINGS.filter((b) => !state.college || b.college === state.college);
+  const list = BUILDINGS.filter((b) => (state.college ? b.college === state.college : b.named));
   bSel.innerHTML = opt('', t('choose'), !state.building) + list.map((b) => opt(b.id, nm(b), state.building === b.id)).join('');
   const b = byId(state.building);
   fSel.innerHTML = floorOptions(b, state.floor, true);
@@ -68,24 +69,30 @@ function renderExplore() {
   card.hidden = false;
   const college = COLLEGES.find((c) => c.id === b.college);
   const rooms = state.floor ? roomsOf(b, state.floor) : [];
+  if (!b.named || b.field) {
+    card.innerHTML = `<h3>${esc(nm(b))}</h3><p class="muted">${esc(nm(college))}</p>
+      <p class="muted">${b.field ? t('fieldNote') : t('unnamedNote')}</p>
+      <dl><dt>${t('area')}</dt><dd>${Math.round(b.area || 0).toLocaleString()} m²</dd>${b.field ? '' : `<dt>${t('floors')}</dt><dd>${b.floors}${t('floorUnit')} <span class="est">${t('estimate')}</span></dd>`}</dl>`;
+    return;
+  }
   card.innerHTML = `
     <h3>${esc(nm(b))} <span class="est">${t('estimate')}</span></h3>
     <p class="muted">${esc(nm(college))}</p>
     <dl>
-      <dt>${t('floors')}</dt><dd>${b.floors}${t('floorUnit')}</dd>
-      <dt>${t('elevator')}</dt><dd>${b.elevator ? t('yes') : t('no')}</dd>
-      <dt>${t('lounge')}</dt><dd>${b.lounge}${t('floorUnit')}</dd>
+      <dt>${t('floors')}</dt><dd>${b.floors}${t('floorUnit')} <span class="est">${t('estimate')}</span></dd>
+      <dt>${t('elevator')}</dt><dd>${b.elevator ? t('yes') : t('no')} <span class="est">${t('estimate')}</span></dd>
+      <dt>${t('area')}</dt><dd>${Math.round(b.area || 0).toLocaleString()} m²</dd>
     </dl>
     ${rooms.length ? `<p class="muted">${t('rooms')} · ${state.floor}${t('floorUnit')}</p><div class="chips">${rooms.map((r) => `<button class="chip" data-room="${r}">${r}</button>`).join('')}</div>` : ''}
     <div class="row"><button class="primary" id="routeHere">${t('routeHere')}</button></div>`;
-  $('#routeHere').onclick = () => { routeState.to = 'b_' + b.id; routeState.floor = state.floor || 1; renderRouteForm(); showTab('route'); runRoute(); };
-  $$('.chip', card).forEach((c) => (c.onclick = () => { routeState.to = 'b_' + b.id; routeState.floor = state.floor; renderRouteForm(); showTab('route'); runRoute(); }));
+  $('#routeHere').onclick = () => { routeState.to = b.id; routeState.floor = state.floor || 1; renderRouteForm(); showTab('route'); runRoute(); };
+  $$('.chip', card).forEach((c) => (c.onclick = () => { routeState.to = b.id; routeState.floor = state.floor; renderRouteForm(); showTab('route'); runRoute(); }));
 }
 function selectBuilding(id, floor = 0, fromScene = false) {
   const b = byId(id);
   state.building = id;
   state.floor = floor;
-  if (b && state.college && state.college !== b.college) state.college = b.college;
+  if (b && ((state.college && state.college !== b.college) || !b.named)) state.college = b.college;
   renderExplore();
   scene.setFocus(id || null, floor || null);
   if (fromScene || b) showTab('explore');
@@ -96,11 +103,12 @@ $('#selFloor').addEventListener('change', (e) => selectBuilding(state.building, 
 $('#homeBtn').addEventListener('click', () => { state.building = ''; state.floor = 0; renderExplore(); scene.clearRoute(); scene.goHome(); });
 
 // ---------- 길찾기 ----------
-const routeState = store.get('du_route', { from: 'gate_main', to: 'b_eng7', floor: 1, barrier: false, rain: false });
+const routeState = store.get('du_route2', { from: 'gate0', to: NAMED.find((b) => b.ko === '공학5관')?.id ?? NAMED[0].id, floor: 1, barrier: false, rain: false });
+if (!placeOf(routeState.from) || !placeOf(routeState.to)) Object.assign(routeState, { from: 'gate0', to: NAMED[0].id });
 function renderRouteForm() {
   $('#rFrom').innerHTML = buildingOptions(routeState.from, true);
   $('#rTo').innerHTML = buildingOptions(routeState.to);
-  const b = byId(routeState.to.slice(2));
+  const b = byId(routeState.to);
   if (b && routeState.floor > b.floors) routeState.floor = 1;
   $('#rFloor').innerHTML = floorOptions(b, routeState.floor, false);
   $('#rBarrier').checked = routeState.barrier;
@@ -112,16 +120,16 @@ function readRouteForm() {
   routeState.floor = +$('#rFloor').value || 1;
   routeState.barrier = $('#rBarrier').checked;
   routeState.rain = $('#rRain').checked;
-  store.set('du_route', routeState);
+  store.set('du_route2', routeState);
 }
 function runRoute() {
   const r = findRoute(routeState.from, routeState.to, { barrierFree: routeState.barrier, rain: routeState.rain, floor: routeState.floor });
   const out = $('#routeResult');
   if (!r) { out.innerHTML = `<p class="warn">${t('noRoute')}</p>`; scene.clearRoute(); return null; }
   const floor = r.noElevator ? 1 : routeState.floor;
-  scene.setFocus(routeState.to.slice(2), floor > 1 ? floor : null, false);
+  scene.setFocus(routeState.to, floor > 1 ? floor : null, false);
   scene.showRoute(r, floor);
-  const steps = r.path.filter((id) => NODES[id].ko || NODES[id].building).map((id) => esc(nm(NODES[id]) || nm(byId(NODES[id].building)))).join(' → ');
+  const steps = `${esc(nm(r.from))} → ${esc(nm(r.to))}`;
   out.innerHTML = `
     <div class="stats">
       <div><b>${r.meters}${t('m')}</b><span>${t('distance')}</span></div>
@@ -139,7 +147,7 @@ $('#rGo').addEventListener('click', () => { readRouteForm(); if (runRoute() && i
 let timetable = store.get('du_tt', []);
 function renderTimetable() {
   $('#ttDay').innerHTML = t('days').map((d, i) => opt(i, d, i === new Date().getDay())).join('');
-  $('#ttBuilding').innerHTML = BUILDINGS.map((b) => opt(b.id, nm(b))).join('');
+  $('#ttBuilding').innerHTML = NAMED.map((b) => opt(b.id, nm(b))).join('');
   $('#ttFrom').innerHTML = buildingOptions(routeState.from, true);
   const days = t('days');
   const sorted = [...timetable].sort((a, b) => a.day - b.day || a.start.localeCompare(b.start));
@@ -167,9 +175,9 @@ $('#ttNext').addEventListener('click', () => {
   const out = $('#ttResult');
   if (!next) { out.innerHTML = `<p class="muted">${t('ttNone')}</p>`; return; }
   const b = byId(next.building);
-  const floorMatch = next.room && next.room.startsWith(b.code) ? parseInt(next.room.slice(b.code.length, -2), 10) : 1;
-  Object.assign(routeState, { from: $('#ttFrom').value, to: 'b_' + b.id, floor: floorMatch >= 1 && floorMatch <= b.floors ? floorMatch : 1 });
-  store.set('du_route', routeState);
+  const floorMatch = /^\d{3,4}$/.test(next.room || '') ? parseInt(next.room.slice(0, -2), 10) : 1;
+  Object.assign(routeState, { from: $('#ttFrom').value, to: b.id, floor: floorMatch >= 1 && floorMatch <= b.floors ? floorMatch : 1 });
+  store.set('du_route2', routeState);
   renderRouteForm();
   const r = runRoute();
   if (!r) return;
@@ -186,7 +194,7 @@ function loungeLevels() {
 }
 function renderLounges() {
   const lv = t('lv');
-  $('#loungeList').innerHTML = BUILDINGS.map((b) => {
+  $('#loungeList').innerHTML = NAMED.filter((b) => b.college !== 'sport').map((b) => {
     const r = reports[b.id];
     const fresh = r && Date.now() - r.at < 3 * 3600e3;
     const status = fresh ? `<span class="pill l${r.level}">${lv[r.level]}</span> <small>${Math.round((Date.now() - r.at) / 60000)}${t('lgAgo')}</small>` : `<small class="muted">${t('lgNoData')}</small>`;
@@ -202,14 +210,16 @@ function search(q) {
   q = q.trim().toLowerCase();
   if (!q) return [];
   const res = [];
-  for (const b of BUILDINGS) {
-    if (b.ko.toLowerCase().includes(q) || b.en.toLowerCase().includes(q)) res.push({ b, floor: 0, label: nm(b) });
-    const code = b.code.toLowerCase();
-    if (q.startsWith(code) && q.length >= code.length + 3) {
-      const rest = q.slice(code.length);
-      const floor = parseInt(rest.slice(0, -2), 10);
-      if (floor >= 1 && floor <= b.floors && roomsOf(b, floor).map((r) => r.toLowerCase()).includes(q)) res.push({ b, floor, label: `${q.toUpperCase()} · ${nm(b)} ${floor}${t('floorUnit')}` });
-    }
+  // '공학5관 301' 처럼 건물명 + 강의실 번호도 지원
+  const m = q.match(/^(.*?)\s*(\d{3,4})$/);
+  const nameQ = (m ? m[1] : q).replace(/\s/g, '');
+  for (const b of NAMED) {
+    const hit = !nameQ || b.ko.replace(/\s/g, '').toLowerCase().includes(nameQ) || b.en.replace(/\s/g, '').toLowerCase().includes(nameQ);
+    if (!hit) continue;
+    if (m && nameQ) {
+      const floor = parseInt(m[2].slice(0, -2), 10);
+      if (floor >= 1 && floor <= b.floors && roomsOf(b, floor).includes(m[2])) res.push({ b, floor, label: `${nm(b)} ${m[2]} · ${floor}${t('floorUnit')}` });
+    } else if (!m) res.push({ b, floor: 0, label: nm(b) });
   }
   return res.slice(0, 8);
 }
