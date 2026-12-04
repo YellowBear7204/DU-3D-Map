@@ -395,6 +395,46 @@ export class CampusScene {
 
   clearRoute() { this.routeGroup.clear(); this.routePath = null; this.pin = null; }
 
+  // GPS 내 위치 표시: p = { x, z, acc(m), heading(도) } 또는 null
+  setMyLocation(p) {
+    if (!this.me) {
+      const g = new THREE.Group();
+      const dot = new THREE.Mesh(new THREE.SphereGeometry(5, 24, 16), new THREE.MeshStandardMaterial({ color: '#2563eb', emissive: '#1d4ed8', emissiveIntensity: 0.6 }));
+      dot.position.y = 6;
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.92, 1, 64), new THREE.MeshBasicMaterial({ color: '#3b82f6', transparent: true, opacity: 0.6, side: THREE.DoubleSide, depthWrite: false }));
+      ring.rotation.x = -Math.PI / 2; ring.position.y = 0.6;
+      const acc = new THREE.Mesh(new THREE.CircleGeometry(1, 64), new THREE.MeshBasicMaterial({ color: '#3b82f6', transparent: true, opacity: 0.15, depthWrite: false }));
+      acc.rotation.x = -Math.PI / 2; acc.position.y = 0.5;
+      const arrow = new THREE.Mesh(new THREE.ConeGeometry(3.5, 9, 3), new THREE.MeshBasicMaterial({ color: '#1d4ed8' }));
+      arrow.rotation.x = -Math.PI / 2; arrow.position.y = 6; arrow.visible = false;
+      const arrowHolder = new THREE.Group(); arrowHolder.add(arrow); arrow.position.z = -11;
+      const el = document.createElement('div');
+      el.className = 'label me';
+      el.textContent = this.meText || '내 위치';
+      const label = new CSS2DObject(el);
+      label.position.y = 22;
+      g.add(dot, ring, acc, arrowHolder, label);
+      g.renderOrder = 10;
+      this.scene.add(g);
+      this.me = { g, ring, acc, arrow, arrowHolder, label };
+    }
+    const m = this.me;
+    m.g.visible = !!p;
+    m.label.visible = !!p;
+    if (!p) return;
+    m.g.position.set(p.x, 0, p.z);
+    const r = Math.max(4, Math.min(p.acc || 10, 150));
+    m.acc.scale.setScalar(r);
+    m.arrow.visible = Number.isFinite(p.heading);
+    if (m.arrow.visible) m.arrowHolder.rotation.y = -THREE.MathUtils.degToRad(p.heading);
+  }
+  setMyLabel(text) { this.meText = text; if (this.me) this.me.label.element.textContent = text; }
+  flyTo(x, z, dist = 420) {
+    const tgt = new THREE.Vector3(x, 0, z);
+    const off = new THREE.Vector3().subVectors(this.camera.position, this.controls.target).setLength(dist);
+    this.anim = { t: 0, fromPos: this.camera.position.clone(), fromTgt: this.controls.target.clone(), toPos: tgt.clone().add(off), toTgt: tgt };
+  }
+
   tick() {
     const dt = Math.min(this.clock.getDelta(), 0.1);
     if (this.anim) {
@@ -420,6 +460,11 @@ export class CampusScene {
       const p = this.routePath.getPointAt(this.routeT);
       this.walker.position.set(p.x, p.y + 3, p.z);
       if (this.pin) this.pin.rotation.y += dt * 2;
+    }
+    if (this.me?.g.visible) {
+      this.mePulse = ((this.mePulse || 0) + dt * 0.8) % 1;
+      this.me.ring.scale.setScalar(6 + this.mePulse * 22);
+      this.me.ring.material.opacity = 0.7 * (1 - this.mePulse);
     }
     const tg = this.controls.target;
     const cx = THREE.MathUtils.clamp(tg.x, -920, 890) - tg.x, cz = THREE.MathUtils.clamp(tg.z, -740, 500) - tg.z;

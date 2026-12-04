@@ -1,6 +1,10 @@
 const DICT = {
   ko: {
     appTitle: '대구대학교 3D맵',
+    me: '내 위치', gpsBtn: '내 위치 (GPS)', gpsFinding: '내 위치를 찾는 중…', gpsOn: '내 위치 표시 중 · 정확도 약 ±{n}m',
+    gpsOutside: '지금은 캠퍼스 밖에 있어요 (캠퍼스까지 약 {n}). 캠퍼스 안에 들어오면 3D 지도에 표시돼요.',
+    gpsDenied: '위치 권한이 꺼져 있어요. 브라우저·앱 설정에서 위치 권한을 허용해 주세요.', gpsUnavailable: '위치를 찾을 수 없어요. GPS가 켜져 있는지 확인해 주세요.',
+    gpsTimeout: '위치를 찾는 데 시간이 오래 걸려요. 계속 찾는 중…', gpsNone: '이 기기에서는 위치 기능을 쓸 수 없어요.', gpsStop: 'GPS 끄기',
     search: '건물·강의실 검색 (예: 성산홀, 공학5관 301)',
     tabExplore: '탐색', tabRoute: '길찾기', tabTimetable: '시간표', tabLounge: '라운지',
     view3d: '3D 캠퍼스', viewMap: '실제 지도',
@@ -29,6 +33,10 @@ const DICT = {
   },
   en: {
     appTitle: 'Daegu Univ. 3D Map',
+    me: 'You are here', gpsBtn: 'My location (GPS)', gpsFinding: 'Finding your location…', gpsOn: 'Showing your location · accuracy about ±{n} m',
+    gpsOutside: 'You are outside the campus (about {n} away). Your location appears on the 3D map once you are on campus.',
+    gpsDenied: 'Location permission is off. Please allow location in your browser or app settings.', gpsUnavailable: 'Your location is unavailable. Please check that GPS is on.',
+    gpsTimeout: 'Finding your location is taking a while. Still trying…', gpsNone: 'Location is not available on this device.', gpsStop: 'Turn off GPS',
     search: 'Search building or room (e.g. Seongsan Hall, Engineering Hall 5 301)',
     tabExplore: 'Explore', tabRoute: 'Route', tabTimetable: 'Timetable', tabLounge: 'Lounges',
     view3d: '3D Campus', viewMap: 'Real Map',

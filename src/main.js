@@ -1,5 +1,5 @@
 import './style.css';
-import { CAMPUS, COLLEGES, BUILDINGS, GATES, roomsOf } from './data.js';
+import { CAMPUS, COLLEGES, BUILDINGS, GATES, ME, toLocal, inCampus, distToBoundary, roomsOf } from './data.js';
 import { t, nm, getLang, setLang } from './i18n.js';
 import { findRoute, placeOf } from './route.js';
 import { CampusScene } from './scene.js';
@@ -22,6 +22,7 @@ function opt(value, label, sel) { return `<option value="${esc(value)}"${sel ? '
 const NAMED = BUILDINGS.filter((b) => b.named && !b.field);
 function buildingOptions(sel, withGates = false) {
   let h = '';
+  if (withGates && ME.x != null) h += opt('me', nm(ME), sel === 'me');
   if (withGates) h += GATES.map((g) => opt(g.id, nm(g), sel === g.id)).join('');
   return h + NAMED.map((b) => opt(b.id, nm(b), sel === b.id)).join('');
 }
@@ -40,6 +41,10 @@ function applyI18n() {
   $('#campusName').textContent = nm(CAMPUS.name);
   $('#campusAddr').textContent = nm(CAMPUS.address);
   $('#navHint').textContent = matchMedia('(pointer: coarse)').matches ? t('navHintTouch') : t('navHintMouse');
+  scene.setMyLabel(t('me'));
+  $('#gpsBtn').title = t('gpsBtn');
+  $('#gpsMsg .stop').title = t('gpsStop');
+  if (gps.msgKey) gpsMsg(gps.msgKey, gps.msgN);
   renderExplore();
   renderRouteForm();
   renderTimetable();
@@ -110,6 +115,55 @@ $$('[data-nav]').forEach((b) => {
   ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, stop));
 });
 $('#homeBtn').addEventListener('click', () => { state.building = ''; state.floor = 0; renderExplore(); scene.clearRoute(); scene.goHome(); });
+
+// ---------- GPS 내 위치 ----------
+const gps = { watch: null, first: true, msgKey: '', msgN: '' };
+function gpsMsg(key, n = '') {
+  gps.msgKey = key; gps.msgN = n;
+  $('#gpsMsg').hidden = !key;
+  if (key) $('#gpsMsg .txt').textContent = t(key).replace('{n}', n);
+}
+function gpsStop() {
+  if (gps.watch !== null) navigator.geolocation.clearWatch(gps.watch);
+  gps.watch = null;
+  ME.x = ME.z = null;
+  scene.setMyLocation(null);
+  $('#gpsBtn').classList.remove('on');
+  gpsMsg('');
+  if (routeState.from === 'me') routeState.from = 'gate0';
+  renderRouteForm();
+}
+function onGps(pos) {
+  const { latitude, longitude, accuracy, heading } = pos.coords;
+  const p = toLocal(latitude, longitude);
+  const had = ME.x != null;
+  const away = inCampus(p.x, p.z) ? 0 : distToBoundary(p.x, p.z);
+  if (away <= 50) {
+    ME.x = p.x; ME.z = p.z;
+    scene.setMyLocation({ ...p, acc: accuracy, heading: heading ?? NaN });
+    gpsMsg('gpsOn', Math.round(accuracy));
+    if (gps.first) { gps.first = false; scene.flyTo(p.x, p.z); }
+  } else {
+    ME.x = ME.z = null;
+    scene.setMyLocation(null);
+    gpsMsg('gpsOutside', away >= 1000 ? `${(away / 1000).toFixed(1)}km` : `${Math.round(away)}m`);
+  }
+  if (had !== (ME.x != null)) renderRouteForm();
+}
+function onGpsErr(err) {
+  if (err.code === 1) { gpsStop(); gpsMsg('gpsDenied'); }
+  else if (err.code === 3) gpsMsg('gpsTimeout');
+  else gpsMsg('gpsUnavailable');
+}
+$('#gpsBtn').addEventListener('click', () => {
+  if (gps.watch !== null) { if (ME.x != null) scene.flyTo(ME.x, ME.z); return; }
+  if (!('geolocation' in navigator)) return gpsMsg('gpsNone');
+  gps.first = true;
+  $('#gpsBtn').classList.add('on');
+  gpsMsg('gpsFinding');
+  gps.watch = navigator.geolocation.watchPosition(onGps, onGpsErr, { enableHighAccuracy: true, maximumAge: 5000, timeout: 20000 });
+});
+$('#gpsMsg .stop').addEventListener('click', gpsStop);
 
 // ---------- 길찾기 ----------
 const routeState = store.get('du_route2', { from: 'gate0', to: NAMED.find((b) => b.ko === '공학5관')?.id ?? NAMED[0].id, floor: 1, barrier: false, rain: false });

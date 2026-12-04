@@ -1,4 +1,4 @@
-import { GRID, BUILDINGS, GATES } from './data.js';
+import { GRID, BUILDINGS, GATES, ME } from './data.js';
 
 // 지도에서 뽑은 통행 격자: 1=길, 2=건물 내부, 3=잔디·공터, 0=통행 불가(물·캠퍼스 밖)
 const G = GRID;
@@ -19,6 +19,7 @@ function nearestRoad(x, z) {
   return cy * G.w + cx;
 }
 export function placeOf(id) {
+  if (id === 'me') return ME.x == null ? undefined : ME;
   return GATES.find((g) => g.id === id) || BUILDINGS.find((b) => b.id === id);
 }
 

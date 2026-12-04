@@ -35,6 +35,13 @@ export const CAMPUS = {
   lng: campus.origin.lon,
 };
 
+// 위도·경도 → 3D 좌표(m): x=동, z=남
+const MLAT = 110950, MLON = 111320 * Math.cos((campus.origin.lat * Math.PI) / 180);
+export const toLocal = (lat, lon) => ({ x: (lon - campus.origin.lon) * MLON, z: -(lat - campus.origin.lat) * MLAT });
+export { distToBoundary };
+// GPS 내 위치 (길찾기 출발지로도 씀)
+export const ME = { id: 'me', ko: '내 위치 (GPS)', en: 'My location (GPS)', x: null, z: null, floors: 1 };
+
 // 1단계 분류
 export const COLLEGES = [
   { id: 'main', ko: '본부·공용시설', en: 'Main & Shared' },
