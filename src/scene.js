@@ -98,7 +98,7 @@ export class CampusScene {
     base.rotation.x = -Math.PI / 2;
     base.position.y = -0.2;
     this.scene.add(base);
-    const tex = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'campus/ground.jpg?v=l1-20261204');
+    const tex = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'campus/ground.jpg?v=osm-20261204');
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
     // 지형: 5m 격자 삼각형 중 파란 선(캠퍼스 범위) 안에 있는 것만 그림. 선 자체는 그리지 않음

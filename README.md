@@ -1,10 +1,12 @@
-# 대구대학교 3D맵 (v0.3)
+# 대구대학교 3D맵 (v0.5)
+
+> **대구대학교 공식 앱이 아닌** 컴퓨터정보공학부 학생 팀의 학습용 프로젝트입니다. 출처와 라이선스는 [NOTICE.md](NOTICE.md)를 보세요.
 
 대구대학교 경산캠퍼스(경상북도 경산시 대구대로 201)를 3D로 보여 주는 **웹 사이트 + 모바일 앱**입니다.
 팀 기획서 「대구대학교 3D 맵 시스템」의 기능 중 웹/앱 1차 버전으로 만들 수 있는 부분을 구현했습니다.
 
 - 🌐 **웹 사이트**: https://yellowbear7204.github.io/DU-3D-Map/
-- 📱 **안드로이드 APK**: [Releases › latest](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/latest) 에서 `DU-3D-Map.apk` 다운로드
+- 📱 **안드로이드 APK**: [Releases › v0.5](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/v0.5) 또는 [latest](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/latest)에서 `DU-3D-Map.apk` 다운로드
 - `main`에 커밋하면 GitHub Actions(`.github/workflows/deploy.yml`)가 웹 사이트를 다시 배포하고 APK를 새로 만듭니다.
 
 ## 구현된 기능 (기획서 대응)
@@ -21,39 +23,27 @@
 | 다국어 (유학생) | 한국어 / English 전환 |
 | 디바이스 토글 (Web / Mobile) | 화면 크기에 맞춰 자동 전환 + 웹에서 '모바일' 미리보기 토글 |
 | 검색 | 건물 이름, 건물+강의실(예: `공학7관 301`) |
-| 실제 지도 | OpenStreetMap 2D 지도에 캠퍼스 위치 표시 |
+| 실제 지도 | 카카오맵 '지도 퍼가기' 공식 약도를 격리된 iframe으로 표시 |
 | 모바일 앱 | PWA(홈 화면 설치·오프라인) + Capacitor 안드로이드 프로젝트(`android/`) |
 
-## 캠퍼스 데이터 (v0.3, 카카오맵 기준)
+## 캠퍼스 데이터 (v0.5, OpenStreetMap 기준)
 
-- **건물 윤곽, 길, 호수, 운동장**: 처음에는 카카오맵 캡처 3장(1px = 1m)에서 뽑았고, 건물이 남쪽으로 5~10m 밀려 있던 것을 카카오맵 2단계 확대 캡처 26장(1px = 0.5m)으로 다시 맞췄습니다(`tools/kakao/mosaic_l2.py` → `build_kakao_l2.py` → `merge_l2.py`). 확대 캡처 범위 밖은 처음 캡처를 그대로 씁니다. 같은 화면의 스카이뷰와도 대조했습니다. 이어서 스카이뷰 2단계 확대 30장을 28구역으로 나눠 지도에서 빠지거나 잘린 건물 42곳을 보완하고, 지도 1단계(최대) 확대 이름표로 창업지원관·교수학습지원관 등 이름을 붙였습니다(`tools/kakao/sky_fixes.py`, 좌표는 `sky_fixes.json`). 재활과학2관은 스카이뷰 사진에 아직 없어(촬영 시점 차이로 추정) 지도 윤곽을 따랐습니다.
-- **최대 확대 보정 (2026-12-04)**: 카카오맵 1단계(최대, 1px = 0.25m) 지도 조각 492개를 41장으로 모아 기존 지도에 맞춘 뒤(2.3m 동·10m 북 이동 보정), 건물 125곳 윤곽을 다듬고 이름표에 끊긴 지붕 조각 14개를 합쳤습니다(`tools/kakao/refine_l1.py`). 지도에 없고 스카이뷰로만 본 건물 18곳은 그대로 두고, 스카이뷰 사진에 보이는 부분 7곳은 남겼습니다. 바닥 그림도 같은 지도로 0.5m 해상도로 다시 그렸습니다(`tools/kakao/ground_l1.py`: 아스팔트 길·횡단보도·주차 칸·잔디·운동장·물). 주차 칸 선은 지도 눈금이 보이는 통로 옆에 2.5m 간격으로 다시 그린 것입니다. 주차장 45곳 이름과 위치는 `src/campus/parking.json`(지도 P 아이콘).
-- **지형 높낮이**: 공개 고도 자료(AWS Terrain Tiles, SRTM 30m 기반)를 10m 격자로 만들어(`tools/terrain/build_terrain.py` → `src/campus/terrain.json`) 바닥·건물·나무·길찾기 선을 그 위에 올렸습니다. 나무·건물 높이가 섞인 위성 고도라 15m 범위로 부드럽게 했고, 카카오 로드뷰로 몇 곳의 경사 방향(남쪽 낮음, 성산홀 쪽 높음)을 확인했습니다. 몇 m 단위 오차는 있을 수 있습니다.
-- **구름다리**: 공학7관 3층 ↔ 공학5관 3층, 공학5관·공학3관 연결부 3층 → 공학6관 2층 (`src/campus/bridges.json`). 다리 끝은 건물 벽과 만나는 곳으로 자동 계산합니다.
-- **건물 이름 67곳**: 카카오맵 장소 검색으로 얻은 실제 좌표에 있는 건물에 붙였습니다(`tools/kakao/pois.py`).
-  붙어 있는 건물은 `공학1관 · 공학2관`처럼 함께 표시됩니다. 운동장·테니스장·광장 등은 지면 라벨로 표시합니다.
-- 결과물: `src/campus/campus.json`(건물 윤곽·이름·길찾기 격자), `public/campus/ground.jpg`(지면 그림)
+- **건물 윤곽·길·운동장·물·숲·주차장**: OpenStreetMap(© OpenStreetMap 기여자, ODbL) 자료(`tools/osm/osm_campus.txt`)를 `tools/osm/build_osm.py`로 변환합니다. 바닥 그림(`public/campus/ground.jpg`)도 이 자료로 직접 그립니다. 건물 70곳(이름 63곳).
+- **건물 이름**: OSM에는 옛 이름(예: 공과대학 7호관)이 많아, 학교 안내·VR 투어·팀 확인으로 정한 지금 이름을 `tools/osm/names.json`에 OSM 건물 번호별로 적어 둡니다.
+- **층수**: 카카오 로드뷰를 보고 센 숫자(`roadview.json`, ±1층), VR 투어(`vr_fixes.json`), 학교 강의시간표의 강의실 번호(`rooms.json`), OSM 층수 순으로 씁니다. 나머지는 추정(5층).
+- **층 배치**: 공학5관·공학7관은 층별 안내판 사진을 보고 옮긴 실제 배치(`plans.json`, 교수 연구실 이름은 넣지 않음). 다른 건물은 예시 배치.
+- **지형 높낮이**: AWS Terrain Tiles(SRTM 기반)를 10m 격자로(`tools/terrain/build_terrain.py`).
+- **구름다리**: 공학7관 3층 ↔ 공학5관 3층, 공학5관·공학3관 → 공학6관 2층 (`bridges.json`).
 
-### 🛰️ 카카오 로드뷰로 확인한 값
-- `src/campus/roadview.json`: 건물 45곳의 층수를 카카오맵 로드뷰(2024-10·2025-08 촬영)를 보고 셌습니다. 나무·각도 때문에 ±1층 오차가 있을 수 있습니다.
-- 성산홀은 3층 저층부 위에 14층 탑이 있는 모양으로 만들었습니다(탑 윤곽 크기는 추정).
-
-### ⚠️ 추정 값
-- 로드뷰로 못 본 건물의 층수(일반 5층, 학사 8층, 온실·축사 1층 등), 엘리베이터 유무, 강의실 번호(301, 302 …)
-- 남쪽·동쪽 입구 위치. 서문은 카카오맵 좌표입니다.
-- 사진에서 윤곽이 안 보인 수상레저스포츠센터, 스마트팜교육센터는 좌표 위치에 기본 상자로 세웠습니다.
+### ⚠️ 추정 값과 빠진 건물
+- 층수를 확인 못 한 건물, 엘리베이터 유무, 시간표에 없는 강의실 번호, 남동쪽·서문 위치.
+- OSM에 아직 없는 건물(경영2관, 문천관, 공동훈련센터, 농장 시설 등 19곳)은 v0.5에서 보이지 않습니다. OSM에 그려 넣으면 다시 만들 때 나타납니다.
 
 ### 데이터 다시 만들기
 ```bash
-pip install opencv-python-headless numpy
-# 카카오맵 캡처를 k1.png(전체), k2.png(북서쪽 확대), k3.png(중앙·남쪽 확대)로 저장 (저작권 때문에 저장소에는 넣지 않음)
-# tools/kakao/pois.py 의 CP(사진 속 라벨 위치)를 새 캡처에 맞게 고친 뒤:
-python3 tools/kakao/fit.py && python3 tools/kakao/mosaic.py
-python3 tools/kakao/build_kakao.py /tmp/k/mosaic.png /tmp/k/out tools/kakao
-cp /tmp/k/out/campus.json src/campus/ && cp /tmp/k/out/ground.jpg public/campus/
+pip install opencv-python-headless numpy shapely pillow
+python3 tools/osm/build_osm.py tools/osm/osm_campus.txt
 ```
-(스크립트 안의 `/tmp/k` 경로는 작업 폴더입니다.) 지도 캡처는 카카오맵 화면이므로 외부 공개 배포 전에 이용 약관을 확인하세요.
-v0.2(네이버 지도 캡처 기반) 변환기는 `tools/naver_v0.2/`에 남겨 두었습니다.
 
 ## 실행 방법
 
@@ -70,6 +60,7 @@ npm run preview    # 빌드 결과 미리보기
 
 - 필요: Node.js 20 이상, Android Studio(안드로이드), macOS + Xcode(iOS)
 - 안드로이드: `npm run app:android` → Android Studio가 열리면 ▶ 실행 또는 *Build > Build APK*
+- 서명된 릴리스 APK: 저장소 *Settings › Secrets and variables › Actions*에 `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`를 넣으면 Actions가 릴리스 서명 APK를 만듭니다. 없으면 디버그 APK. 키 파일(.jks)과 비밀번호는 저장소에 올리지 마세요.
 - iOS: `npx cap add ios` (최초 1회) → `npm run app:ios`
 
 기획서의 React Native 대신 Capacitor를 쓴 이유: 웹과 앱이 **같은 코드 하나**로 돌아가서 팀이 한 번만 고치면 됩니다.
@@ -80,13 +71,13 @@ npm run preview    # 빌드 결과 미리보기
 ```
 index.html            화면 뼈대
 src/data.js           캠퍼스 데이터 읽기·분류·영문 이름
-src/campus/campus.json 지도에서 뽑은 건물 윤곽·이름·길찾기 격자
-tools/kakao/           카카오맵 캡처 + 장소 좌표 → campus.json / ground.jpg 변환기
+src/campus/campus.json OSM에서 만든 건물 윤곽·이름·길찾기 격자
+tools/osm/             OpenStreetMap 자료 → campus.json / parking.json / ground.jpg 변환기
 src/scene.js          Three.js 3D 캠퍼스, 층 분리, 경로 표시
 src/route.js          길찾기(격자 A*, 배리어 프리·우천 가중치)
 src/main.js           화면 동작(탭, 검색, 시간표, 라운지, 지도)
 src/i18n.js           한국어/영어 문구
-public/               PWA 매니페스트, 서비스워커, 앱 아이콘
+public/               PWA 매니페스트, 서비스워커, 앱 아이콘, 카카오 약도 페이지
 android/              Capacitor 안드로이드 프로젝트
 ```
 

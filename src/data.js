@@ -1,6 +1,6 @@
 // 대구대학교 경산캠퍼스 데이터 (v0.5)
-// 건물 윤곽·길·호수는 팀이 준 카카오맵 화면 3장을 카카오맵 장소 좌표(위경도)에 맞춰 이어 붙인 뒤
-// tools/kakao/build_kakao.py 로 변환한 것입니다 (src/campus/campus.json). 좌표 단위는 m (x: 동쪽, z: 남쪽).
+// 건물 윤곽·길·운동장·물·주차장은 OpenStreetMap(© OpenStreetMap 기여자, ODbL) 자료를
+// tools/osm/build_osm.py 로 변환한 것입니다 (src/campus/campus.json). 좌표 단위는 m (x: 동쪽, z: 남쪽).
 // ⚠️ 추정 값: 층수, 엘리베이터 유무, 강의실 번호. 이름 없는 건물은 '이름 확인 필요'로 표시됩니다.
 import campus from './campus/campus.json';
 import roadview from './campus/roadview.json';
@@ -113,7 +113,7 @@ const baseOf = (b) => Math.min(heightAt(b.c[0], b.c[1]), ...b.poly.map(([x, z]) 
 function roomFloor(r) { return +(r.length === 4 ? r[1] : r[0]); }
 let unnamed = 0;
 const isHall = (n) => /관$|관\)$/.test(n);
-// VR 캠퍼스 투어 + 카카오 장소 좌표로 확인한 이름·별칭 (vr_fixes.json)
+// VR 캠퍼스 투어로 확인한 이름·별칭 (vr_fixes.json, 이전 판 건물 번호 기준이라 지금은 이름 매칭에만 쓰임)
 const fixB = (b) => {
   const name = vrFix.names[b.id], extra = vrFix.aliases[b.id];
   if (!name && !extra) return b;
@@ -166,7 +166,7 @@ export const BUILDINGS = campus.buildings.map(fixB).filter((b) => inCampus(b.c[0
 // 이름 있는 건물 → 핀 표시된 미확인 건물 → 나머지 순으로 정렬
 BUILDINGS.sort((a, b) => (b.named - a.named) || a.ko.localeCompare(b.ko, 'ko', { numeric: true }));
 
-// 주차장: 카카오맵 최대 확대 지도의 P 아이콘 자리와 이름
+// 주차장: OpenStreetMap 주차장 위치
 export const PARKING = parking.lots.filter((l) => inCampus(l.p[0], l.p[1])).map((l) => ({ ko: l.name, en: l.name.replace('주차장', 'Parking '), kind: 'p', x: l.p[0], z: l.p[1] }));
 export const LANDMARKS = campus.landmarks.filter((l) => l.kind !== 'g' && inCampus(l.p[0], l.p[1])).map((l) => ({ ko: l.name, en: EN[l.name] ?? l.name, kind: l.kind, x: l.p[0], z: l.p[1] }));
 export const GATES = campus.gates.map((g, i) => ({ id: 'gate' + i, ko: g.name + (i === 0 ? '' : '(추정)'), en: EN[g.name] ?? g.name, x: g.p[0], z: g.p[1] })).filter((g) => nearCampus(g.x, g.z, 40));
@@ -210,5 +210,5 @@ export function roomsOf(b, floor) {
   return Array.from({ length: n }, (_, i) => `${floor}${String(i + 1).padStart(2, '0')}`);
 }
 
-// 공학관 구름다리 (카카오맵 스카이뷰·지도뷰 기준)
+// 공학관 구름다리 (위치는 사용자 설명과 항공 사진 대조, 층은 사용자 설명)
 export const BRIDGES = bridges.bridges;
