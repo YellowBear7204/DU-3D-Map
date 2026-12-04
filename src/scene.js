@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { BUILDINGS, LANDMARKS, GATES, GROUND, GRID, BOUNDARY, roomsOf } from './data.js';
+import { BUILDINGS, LANDMARKS, GATES, GROUND, GRID, roomsOf } from './data.js';
 import { nm, t } from './i18n.js';
 
 const FLOOR_H = 3.8;
@@ -78,6 +78,7 @@ export class CampusScene {
 
     this.buildGround();
     this.buildBuildings();
+    this.buildTrees();
     this.buildMarkers();
     this.routeGroup = new THREE.Group();
     this.planGroup = new THREE.Group();
@@ -98,21 +99,10 @@ export class CampusScene {
     const tex = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'campus/ground.jpg');
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
-    // 지면은 파란 선(캠퍼스 범위) 모양으로만 그림
-    const shape = new THREE.Shape(BOUNDARY.map(([x, z]) => new THREE.Vector2(x, -z)));
-    const geo = new THREE.ShapeGeometry(shape);
-    geo.rotateX(-Math.PI / 2);
-    const x0 = GROUND.cx - GROUND.w / 2, z0 = GROUND.cz - GROUND.h / 2;
-    const pos = geo.attributes.position, uv = geo.attributes.uv;
-    for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) - x0) / GROUND.w, 1 - (pos.getZ(i) - z0) / GROUND.h);
-    uv.needsUpdate = true;
-    const g = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex }));
+    const g = new THREE.Mesh(new THREE.PlaneGeometry(GROUND.w, GROUND.h), new THREE.MeshStandardMaterial({ map: tex }));
+    g.rotation.x = -Math.PI / 2;
+    g.position.set(GROUND.cx, 0, GROUND.cz);
     g.receiveShadow = true;
-    const edge = new THREE.LineLoop(
-      new THREE.BufferGeometry().setFromPoints(BOUNDARY.map(([x, z]) => new THREE.Vector3(x, 0.4, z))),
-      new THREE.LineBasicMaterial({ color: '#2563eb' }),
-    );
-    this.scene.add(edge);
     this.scene.add(g);
   }
 
@@ -167,6 +157,28 @@ export class CampusScene {
       this.buildings.set(b.id, { b, group, floors, label });
     }
     this.refreshLabels();
+  }
+
+  buildTrees() {
+    // 잔디(3) 칸 중 일부에 나무 — 길·건물·물은 피함
+    const G = GRID, cells = G.cells;
+    const ok = (X, Y) => X > 0 && Y > 0 && X < G.w - 1 && Y < G.h - 1 &&
+      [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => cells[(Y + dy) * G.w + X + dx] === 3));
+    const rnd = rand(7);
+    const spots = [];
+    for (let tries = 0; spots.length < 1400 && tries < 40000; tries++) {
+      const X = Math.floor(rnd() * G.w), Y = Math.floor(rnd() * G.h);
+      if (ok(X, Y)) spots.push([G.x0 + (X + rnd()) * G.cell, G.z0 + (Y + rnd()) * G.cell, 0.8 + rnd() * 0.8]);
+    }
+    const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.6, 0.8, 4, 6), new THREE.MeshStandardMaterial({ color: '#7c5a3a' }), spots.length);
+    const leaves = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(4.5, 0), new THREE.MeshStandardMaterial({ color: '#4d8b3c', flatShading: true }), spots.length);
+    const m = new THREE.Matrix4();
+    spots.forEach(([x, z, s], i) => {
+      m.makeScale(s, s, s).setPosition(x, 2 * s, z); trunks.setMatrixAt(i, m);
+      m.makeScale(s, s * 1.1, s).setPosition(x, 6.5 * s, z); leaves.setMatrixAt(i, m);
+    });
+    leaves.castShadow = true;
+    this.scene.add(trunks, leaves);
   }
 
   buildMarkers() {
@@ -467,7 +479,7 @@ export class CampusScene {
       this.me.ring.material.opacity = 0.7 * (1 - this.mePulse);
     }
     const tg = this.controls.target;
-    const cx = THREE.MathUtils.clamp(tg.x, -920, 890) - tg.x, cz = THREE.MathUtils.clamp(tg.z, -740, 500) - tg.z;
+    const cx = THREE.MathUtils.clamp(tg.x, -950, 950) - tg.x, cz = THREE.MathUtils.clamp(tg.z, -850, 650) - tg.z;
     if (cx || cz) { tg.x += cx; tg.z += cz; this.camera.position.x += cx; this.camera.position.z += cz; }
     this.controls.update();
     this.renderer.render(this.scene, this.camera);

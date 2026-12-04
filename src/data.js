@@ -4,29 +4,6 @@
 // ⚠️ 추정 값: 층수, 엘리베이터 유무, 강의실 번호. 이름 없는 건물은 '이름 확인 필요'로 표시됩니다.
 import campus from './campus/campus.json';
 import roadview from './campus/roadview.json';
-import boundary from './campus/boundary.json';
-
-// 캠퍼스 범위: 사용자가 카카오맵에 그린 파란 선 (x=동, z=남, m)
-export const BOUNDARY = boundary;
-export function inCampus(x, z) {
-  let inside = false;
-  for (let i = 0, j = boundary.length - 1; i < boundary.length; j = i++) {
-    const [xi, zi] = boundary[i], [xj, zj] = boundary[j];
-    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
-  }
-  return inside;
-}
-function distToBoundary(x, z) {
-  let best = Infinity;
-  for (let i = 0, j = boundary.length - 1; i < boundary.length; j = i++) {
-    const [ax, az] = boundary[j], [bx, bz] = boundary[i];
-    const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L));
-    best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
-  }
-  return best;
-}
-const nearCampus = (x, z, m) => inCampus(x, z) || distToBoundary(x, z) <= m;
 export const CAMPUS = {
   name: { ko: '대구대학교 경산캠퍼스', en: 'Daegu University Gyeongsan Campus' },
   address: { ko: '경상북도 경산시 대구대로 201', en: '201 Daegudae-ro, Gyeongsan-si, Gyeongsangbuk-do' },
@@ -34,13 +11,6 @@ export const CAMPUS = {
   lat: campus.origin.lat,
   lng: campus.origin.lon,
 };
-
-// 위도·경도 → 3D 좌표(m): x=동, z=남
-const MLAT = 110950, MLON = 111320 * Math.cos((campus.origin.lat * Math.PI) / 180);
-export const toLocal = (lat, lon) => ({ x: (lon - campus.origin.lon) * MLON, z: -(lat - campus.origin.lat) * MLAT });
-export { distToBoundary };
-// GPS 내 위치 (길찾기 출발지로도 씀)
-export const ME = { id: 'me', ko: '내 위치 (GPS)', en: 'My location (GPS)', x: null, z: null, floors: 1 };
 
 // 1단계 분류
 export const COLLEGES = [
@@ -89,7 +59,7 @@ const COLORS = { agri: '#a3a35a', main: '#2f6fd6', eng: '#f59e0b', design: '#d94
 
 let unnamed = 0;
 const isHall = (n) => /관$|관\)$/.test(n);
-export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])).map((b) => {
+export const BUILDINGS = campus.buildings.map((b) => {
   const all = b.name ? [b.name, ...b.aliases].sort((x, y) => isHall(y) - isHall(x)) : [];
   const college = all.length ? (RULES.find(([k]) => all[0].includes(k))?.[1] ?? 'main') : 'unknown';
   const ko = all.length ? all.join(' · ') : `미확인 건물 ${++unnamed}`;
@@ -123,8 +93,8 @@ export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])
 // 이름 있는 건물 → 핀 표시된 미확인 건물 → 나머지 순으로 정렬
 BUILDINGS.sort((a, b) => (b.named - a.named) || a.ko.localeCompare(b.ko, 'ko', { numeric: true }));
 
-export const LANDMARKS = campus.landmarks.filter((l) => l.kind !== 'g' && inCampus(l.p[0], l.p[1])).map((l) => ({ ko: l.name, en: EN[l.name] ?? l.name, kind: l.kind, x: l.p[0], z: l.p[1] }));
-export const GATES = campus.gates.map((g, i) => ({ id: 'gate' + i, ko: g.name + (i === 0 ? '' : '(추정)'), en: EN[g.name] ?? g.name, x: g.p[0], z: g.p[1] })).filter((g) => nearCampus(g.x, g.z, 40));
+export const LANDMARKS = campus.landmarks.filter((l) => l.kind !== 'g').map((l) => ({ ko: l.name, en: EN[l.name] ?? l.name, kind: l.kind, x: l.p[0], z: l.p[1] }));
+export const GATES = campus.gates.map((g, i) => ({ id: 'gate' + i, ko: g.name + (i === 0 ? '' : '(추정)'), en: EN[g.name] ?? g.name, x: g.p[0], z: g.p[1] }));
 
 // 지면 범위 (m)
 const GR = campus.ground;
@@ -136,11 +106,6 @@ export const GRID = (() => {
   const bytes = Uint8Array.from(atob(g.data), (c) => c.charCodeAt(0));
   const cells = new Uint8Array(g.w * g.h);
   for (let i = 0; i < cells.length; i++) cells[i] = (bytes[i >> 2] >> ((i & 3) * 2)) & 3;
-  // 파란 선 밖은 길찾기에서 제외 (선 바깥 30m까지는 출입구 연결용으로 남김)
-  for (let r = 0; r < g.h; r++) for (let c = 0; c < g.w; c++) {
-    const i = r * g.w + c;
-    if (cells[i] && !nearCampus(g.x0 + (c + 0.5) * g.cell, g.z0 + (r + 0.5) * g.cell, 30)) cells[i] = 0;
-  }
   return { w: g.w, h: g.h, cell: g.cell, x0: g.x0, z0: g.z0, cells };
 })();
 
