@@ -18,9 +18,9 @@ old = json.load(open(OLD, encoding='utf-8')) if OLD else {'buildings': []}
 META = {'origin': {'lat': 35.9015, 'lon': 128.849}, 'ground': {'x0': -965, 'z0': -828, 'w': 1902.0, 'h': 1472.0},
         'grid': {'w': 610, 'h': 418, 'cell': 3.0, 'x0': -930, 'z0': -745}}
 LIM = 1100
-# OSM 윤곽은 이 앱의 다른 자료(경계선·지형·구름다리·GPS 원점)보다 평균 남쪽 19m·서쪽 6m 어긋나 있음
-# (공학관·성산홀 등 12곳 중앙값). 전체를 한 번에 옮겨 맞춤. 모양은 바꾸지 않음
-SHIFT = (5.9, -18.8)
+# 2026-12-05 확인: 카카오 위경도 → 화면 좌표로 스카이뷰와 겹쳐 보니 OSM 윤곽이 실제 위치와 맞음.
+# (v0.4까지의 카카오 캡처 자료가 북쪽 약 19m 어긋나 있었음) → OSM은 옮기지 않음
+SHIFT = (0.0, 0.0)
 
 feats = []
 for line in open(SRC, encoding='utf-8'):
@@ -95,6 +95,8 @@ for b in blds:
     if osm_name and names and clean(osm_name) not in [b['name']] + b['aliases']:
         b['osmName'] = clean(osm_name)
 
+# OSM에 없는 건물: 카카오맵 스카이뷰·로드뷰로 있는지·크기·방향·층수를 확인해 눈으로 잰 단순한 사각형 (tools/osm/extra_buildings.json)
+EXTRA = json.load(open('tools/osm/extra_buildings.json', encoding='utf-8'))['buildings']
 # 2차: 아직 이름 못 받은 이전 이름 → 20m 안의 가장 가까운, 이전 이름이 없는 OSM 건물 (기숙사 등 위치가 조금 어긋난 곳)
 for o in sorted(oldnamed, key=lambda o: o['p'].area, reverse=True):
     if o['name'] in used: continue
@@ -125,6 +127,10 @@ else:
             b.pop(k, None)
             if n.get(k): b[k] = n[k]
 
+for e in EXTRA:
+    p = Polygon(e['poly']).buffer(0)
+    blds.append({'f': {'id': 'X:' + e['name'], 't': {'lv': str(e['floors'])}}, 'p': p, 'name': e['name'], 'aliases': e.get('aliases', []), 'extra': True})
+
 out = []
 for i, b in enumerate(sorted(blds, key=lambda b: (b['p'].centroid.x, b['p'].centroid.y))):
     p = b['p'].simplify(0.4)
@@ -138,6 +144,7 @@ for i, b in enumerate(sorted(blds, key=lambda b: (b['p'].centroid.x, b['p'].cent
          'rect': {'c': [round(rx, 1), round(rz, 1)], 'w': round(rw, 1), 'd': round(rd, 1), 'a': round(float(ang), 1)}, 'area': round(p.area)}
     if b.get('osmName'): o['osmName'] = b['osmName']
     if b.get('partOf'): o['partOf'] = b['partOf']
+    if b.get('extra'): o['src'] = 'kakao-check'
     out.append(o)
 
 missing = sorted({o['name'] for o in oldnamed} - used)
