@@ -1,12 +1,11 @@
-import { RAW, BUILDINGS, GATES } from './data.js';
+import { GRID, BUILDINGS, GATES } from './data.js';
 
 // 지도에서 뽑은 통행 격자: 1=길, 2=건물 내부, 3=잔디·공터, 0=통행 불가(물·캠퍼스 밖)
-const G = RAW.grid;
-const cells = Uint8Array.from(atob(G.data), (c) => c.charCodeAt(0));
-const [OX, OY] = RAW.origin_px;
-const S = RAW.scale, CELL = G.cell;
-const toCell = (x, z) => [Math.floor((x / S + OX) / (CELL / S)), Math.floor((z / S + OY) / (CELL / S))];
-const toM = (cx, cy) => [((cx + 0.5) * (CELL / S) - OX) * S, ((cy + 0.5) * (CELL / S) - OY) * S];
+const G = GRID;
+const cells = G.cells;
+const CELL = G.cell;
+const toCell = (x, z) => [Math.floor((x - G.x0) / CELL), Math.floor((z - G.z0) / CELL)];
+const toM = (cx, cy) => [G.x0 + (cx + 0.5) * CELL, G.z0 + (cy + 0.5) * CELL];
 
 function nearestRoad(x, z) {
   const [cx, cy] = toCell(x, z);

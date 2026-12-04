@@ -4,4 +4,6 @@ android/app/build/
 android/.gradle/
 ios/App/Pods/
 .DS_Store
+tools/**/*.png
 tools/*.png
+tools/**/*.npy

@@ -113,3 +113,5 @@ body.force-mobile #grab span { display: block; width: 44px; height: 5px; border-
 body.force-mobile .est-note { bottom: 104px; right: 12px; }
 
 .label.landmark { font-size: 11px; color: #1e3a8a; font-weight: 700; text-shadow: 0 0 3px #fff, 0 0 3px #fff; pointer-events: none; }
+.label.building.hidden-overlap { visibility: hidden; }
+.label.landmark.field { color: #166534; font-weight: 600; font-size: 10px; }

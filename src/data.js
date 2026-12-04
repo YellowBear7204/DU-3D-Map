@@ -1,16 +1,15 @@
-// 대구대학교 경산캠퍼스 데이터 (v0.2)
-// 건물 윤곽·길·호수는 팀이 준 캠퍼스 지도 캡처를 tools/build_campus.py 로 변환한 것입니다 (src/campus/campus.json).
-// ⚠️ 추정 값: 축척(1px = 3m), 층수, 강의실 번호, 정문 위치. 이름 없는 건물은 '이름 확인 필요'로 표시됩니다.
+// 대구대학교 경산캠퍼스 데이터 (v0.3)
+// 건물 윤곽·길·호수는 팀이 준 카카오맵 화면 3장을 카카오맵 장소 좌표(위경도)에 맞춰 이어 붙인 뒤
+// tools/kakao/build_kakao.py 로 변환한 것입니다 (src/campus/campus.json). 좌표 단위는 m (x: 동쪽, z: 남쪽).
+// ⚠️ 추정 값: 층수, 엘리베이터 유무, 강의실 번호. 이름 없는 건물은 '이름 확인 필요'로 표시됩니다.
 import campus from './campus/campus.json';
-
 export const CAMPUS = {
   name: { ko: '대구대학교 경산캠퍼스', en: 'Daegu University Gyeongsan Campus' },
   address: { ko: '경상북도 경산시 대구대로 201', en: '201 Daegudae-ro, Gyeongsan-si, Gyeongsangbuk-do' },
-  // 지도 사진의 '대구대학교' 핀(원점) 위치 — 공개 지도 기준 대략값, 확인 필요
-  lat: 35.90315,
-  lng: 128.8512,
+  // 3D 좌표 원점 (카카오맵 기준 캠퍼스 중앙 부근)
+  lat: campus.origin.lat,
+  lng: campus.origin.lon,
 };
-export const RAW = campus;
 
 // 1단계 분류
 export const COLLEGES = [
@@ -22,16 +21,31 @@ export const COLLEGES = [
   { id: 'biz', ko: '경영대학', en: 'Business' },
   { id: 'edu', ko: '사범대학', en: 'Education' },
   { id: 'reh', ko: '재활과학대학', en: 'Rehabilitation Sciences' },
-  { id: 'sci', ko: '생명과학', en: 'Life Sciences' },
+  { id: 'sci', ko: '생명과학대학', en: 'Life Sciences' },
+  { id: 'agri', ko: '농장·온실', en: 'Farm & Greenhouses' },
   { id: 'dorm', ko: '생활관(기숙사)', en: 'Dormitories' },
   { id: 'sport', ko: '체육·여가', en: 'Sports & Leisure' },
   { id: 'unknown', ko: '이름 확인 필요', en: 'Name to be confirmed' },
 ];
 const RULES = [
   ['공학', 'eng'], ['디자인예술', 'design'], ['인문', 'hum'], ['사회과학', 'soc'], ['경영', 'biz'], ['사범', 'edu'],
-  ['재활', 'reh'], ['생명과학', 'sci'], ['학사', 'dorm'], ['기숙사', 'dorm'], ['골프', 'sport'], ['야구장', 'sport'],
+  ['재활', 'reh'], ['생명과학', 'sci'], ['학사', 'dorm'], ['6호관', 'dorm'], ['기숙사', 'dorm'], ['체육관', 'sport'], ['검도관', 'sport'], ['씨름관', 'sport'], ['수상레저', 'sport'],
+  ['온실', 'agri'], ['마사', 'agri'], ['돈사', 'agri'], ['계사', 'agri'], ['농장', 'agri'], ['사육장', 'agri'], ['스마트팜', 'agri'], ['사회과학', 'soc'], ['문천관', 'edu'], ['점자도서관', 'edu'], ['유치원', 'edu'],
 ];
 const EN = {
+  'DGB평생교육관': 'DGB Lifelong Education Hall', '검도관': 'Kendo Hall', '경영2관': 'Business Hall 2', '경영대학 강당동': 'Business College Auditorium', '계사': 'Poultry House', '공공인재관': 'Public Talent Hall',
+  '공동훈련센터': 'Joint Training Center', '공학1관': 'Engineering Hall 1', '공학2관': 'Engineering Hall 2', '공학3관': 'Engineering Hall 3', '공학7관': 'Engineering Hall 7', '공학8관': 'Engineering Hall 8',
+  '교수연구동': 'Faculty Research Bldg', '국제관': 'International Hall', '기술창업HUB센터': 'Tech Startup HUB', '농장관리사': 'Farm Office', '대구사이버대학교 본교': 'Daegu Cyber University', '돈사': 'Pig House',
+  '디자인예술2관': 'Design & Arts Hall 2', '디자인예술3관': 'Design & Arts Hall 3', '디자인예술5관': 'Design & Arts Hall 5', '마사': 'Stable', '문천관': 'Muncheon Hall', '물류센터': 'Logistics Center', '보건진료소': 'Health Clinic',
+  '사범2관': 'Education Hall 2', '사범3관': 'Education Hall 3', '생명과학1관': 'Life Sciences Hall 1', '생명과학2관': 'Life Sciences Hall 2', '생명과학5관': 'Life Sciences Hall 5', '생명과학6관': 'Life Sciences Hall 6',
+  '신애6호관': 'Sinae Dormitory 6', '신애학사1호관': 'Sinae Dormitory 1', '신애학사2호관': 'Sinae Dormitory 2', '신애학사3호관': 'Sinae Dormitory 3', '신애학사5호관': 'Sinae Dormitory 5', '신애학사7호관': 'Sinae Dormitory 7',
+  '실험동물사육장': 'Lab Animal Facility', '씨름관': 'Ssireum Hall', '양액재배온실': 'Hydroponic Greenhouse', '에이스라운지': 'ACE Lounge', '영광유치원': 'Yeonggwang Kindergarten', '인문2관': 'Humanities Hall 2', '인문3관': 'Humanities Hall 3',
+  '입지학사1호관': 'Ipji Dormitory 1', '입지학사2호관': 'Ipji Dormitory 2', '입지학사3호관': 'Ipji Dormitory 3', '입지학사5호관': 'Ipji Dormitory 5', '입지6호관': 'Ipji Dormitory 6', '장애학생지원센터': 'Disability Support Center',
+  '재활과학2관': 'Rehabilitation Sciences Hall 2', '재활과학대학': 'College of Rehabilitation Sciences', '점자도서관': 'Braille Library', '중앙기기원': 'Central Instrument Facility', '창업보육센터2호관': 'Startup Incubation Center 2',
+  '창파도서관(중앙도서관)': 'Changpa Library (Central)', '체육관': 'Gymnasium', '학생군사교육관': 'ROTC Hall', '화훼온실': 'Flower Greenhouse', '진로취업관': 'Career Center', 'AZIT메이커스페이스': 'AZIT Makerspace', 'HACCP교육원': 'HACCP Education Center',
+  '수상레저스포츠센터': 'Water Leisure Sports Center', '스마트팜교육센터': 'Smart Farm Education Center', '제1운동장': 'Field 1', '제2운동장': 'Field 2', '제3운동장': 'Field 3', '풋살경기장': 'Futsal Field', '풋살장': 'Futsal Court',
+  '테니스장1': 'Tennis Court 1', '테니스장2': 'Tennis Court 2', '테니스장3': 'Tennis Court 3', '테니스장4': 'Tennis Court 4', '농구장': 'Basketball Court', '농구장1': 'Basketball Court 1', '농구장2': 'Basketball Court 2',
+  '자유광장': 'Freedom Plaza', '빛광장': 'Light Plaza', '야외공연장': 'Outdoor Stage', '비호동산유아숲체험원': 'Biho Forest Experience Center', '서문': 'West Gate', '시내버스 정차장': 'City Bus Stop', '남쪽 입구(대구대로)': 'South Entrance (Daegudae-ro)',
   '골프연습장': 'Golf Practice Range', '입지학사 2호관': 'Ipji Dormitory 2', '신애학사 7호관': 'Sinae Dormitory 7', '평생교육관': 'Lifelong Education Hall',
   '성산홀': 'Seongsan Hall', '생명과학3관': 'Life Sciences Hall 3', '디자인예술1관': 'Design & Arts Hall 1', '웅지관': 'Ungji Hall',
   '경영1관': 'Business Hall 1', '사회과학1관': 'Social Sciences Hall 1', '사범1관': 'Education Hall 1', '재활과학1관': 'Rehabilitation Sciences Hall 1',
@@ -40,22 +54,25 @@ const EN = {
   '야구장': 'Baseball Field', '비호동산': 'Biho Hill', '사랑광장': 'Sarang Plaza', '상림못': 'Sangnim Pond', '연지': 'Yeonji Pond', '축구장': 'Soccer Field',
   '늘푸른테마공원': 'Neulpureun Theme Park', '대구대학교(대표 위치)': 'Daegu University (map pin)', '정문': 'Main Gate', '서쪽 입구': 'West Entrance', '동쪽 입구': 'East Entrance',
 };
-const COLORS = { main: '#2f6fd6', eng: '#f59e0b', design: '#d946ef', hum: '#10b981', soc: '#14b8a6', biz: '#06b6d4', edu: '#ec4899', reh: '#e11d48', sci: '#84cc16', dorm: '#94a3b8', sport: '#64748b', unknown: '#a8b3c4' };
+const COLORS = { agri: '#a3a35a', main: '#2f6fd6', eng: '#f59e0b', design: '#d946ef', hum: '#10b981', soc: '#14b8a6', biz: '#06b6d4', edu: '#ec4899', reh: '#e11d48', sci: '#84cc16', dorm: '#94a3b8', sport: '#64748b', unknown: '#a8b3c4' };
 
 let unnamed = 0;
+const isHall = (n) => /관$|관\)$/.test(n);
 export const BUILDINGS = campus.buildings.map((b) => {
-  const college = b.name ? (RULES.find(([k]) => b.name.includes(k))?.[1] ?? 'main') : 'unknown';
-  const ko = b.name ?? `미확인 건물 ${++unnamed}`;
+  const all = b.name ? [b.name, ...b.aliases].sort((x, y) => isHall(y) - isHall(x)) : [];
+  const college = all.length ? (RULES.find(([k]) => all[0].includes(k))?.[1] ?? 'main') : 'unknown';
+  const ko = all.length ? all.join(' · ') : `미확인 건물 ${++unnamed}`;
   return {
     id: b.id,
     ko,
-    en: b.name ? EN[b.name] ?? b.name : `Unnamed building ${unnamed}`,
-    named: !!b.name,
-    pinned: !!b.pinned,
-    field: b.field,
+    en: all.length ? all.map((n) => EN[n] ?? n).join(' · ') : `Unnamed building ${unnamed}`,
+    names: all,
+    named: all.length > 0,
+    synthetic: b.synthetic,
+    field: false,
     college,
     color: COLORS[college],
-    floors: Math.max(b.floors, b.field ? 0 : 1),
+    floors: b.floors,
     poly: b.poly,
     x: b.c[0],
     z: b.c[1],
@@ -66,14 +83,23 @@ export const BUILDINGS = campus.buildings.map((b) => {
   };
 });
 // 이름 있는 건물 → 핀 표시된 미확인 건물 → 나머지 순으로 정렬
-BUILDINGS.sort((a, b) => (b.named - a.named) || (b.pinned - a.pinned) || a.ko.localeCompare(b.ko, 'ko'));
+BUILDINGS.sort((a, b) => (b.named - a.named) || a.ko.localeCompare(b.ko, 'ko', { numeric: true }));
 
-export const LANDMARKS = campus.landmarks.map((l) => ({ ko: l.name, en: EN[l.name] ?? l.name, x: l.p[0], z: l.p[1] }));
-export const GATES = campus.gates.map((g, i) => ({ id: 'gate' + i, ko: g.name + (i === 0 ? '(추정)' : ''), en: EN[g.name] ?? g.name, x: g.p[0], z: g.p[1] }));
+export const LANDMARKS = campus.landmarks.filter((l) => l.kind !== 'g').map((l) => ({ ko: l.name, en: EN[l.name] ?? l.name, kind: l.kind, x: l.p[0], z: l.p[1] }));
+export const GATES = campus.gates.map((g, i) => ({ id: 'gate' + i, ko: g.name + (i === 0 ? '' : '(추정)'), en: EN[g.name] ?? g.name, x: g.p[0], z: g.p[1] }));
 
-// 지면 (지도 사진 전체 범위, 미터)
-const [IW, IH] = campus.image, [OX, OY] = campus.origin_px, S = campus.scale;
-export const GROUND = { w: IW * S, h: IH * S, cx: (IW / 2 - OX) * S, cz: (IH / 2 - OY) * S };
+// 지면 범위 (m)
+const GR = campus.ground;
+export const GROUND = { w: GR.w, h: GR.h, cx: GR.x0 + GR.w / 2, cz: GR.z0 + GR.h / 2 };
+
+// 길찾기 격자 (2비트 패킹 해제): 0=불가 1=길 2=건물 내부 3=잔디
+export const GRID = (() => {
+  const g = campus.grid;
+  const bytes = Uint8Array.from(atob(g.data), (c) => c.charCodeAt(0));
+  const cells = new Uint8Array(g.w * g.h);
+  for (let i = 0; i < cells.length; i++) cells[i] = (bytes[i >> 2] >> ((i & 3) * 2)) & 3;
+  return { w: g.w, h: g.h, cell: g.cell, x0: g.x0, z0: g.z0, cells };
+})();
 
 // 강의실 번호(예시): 층 + 2자리. 예) 3층 → 301, 302 ...
 export function roomsOf(b, floor) {

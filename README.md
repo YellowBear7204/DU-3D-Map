@@ -1,4 +1,4 @@
-# 대구대학교 3D맵 (v0.2)
+# 대구대학교 3D맵 (v0.3)
 
 대구대학교 경산캠퍼스(경상북도 경산시 대구대로 201)를 3D로 보여 주는 **웹 사이트 + 모바일 앱**입니다.
 팀 기획서 「대구대학교 3D 맵 시스템」의 기능 중 웹/앱 1차 버전으로 만들 수 있는 부분을 구현했습니다.
@@ -20,32 +20,33 @@
 | 실시간 라운지 혼잡도 제보 | 여유/보통/혼잡 제보, 3D 지도 건물 라벨에 색 점 표시 |
 | 다국어 (유학생) | 한국어 / English 전환 |
 | 디바이스 토글 (Web / Mobile) | 화면 크기에 맞춰 자동 전환 + 웹에서 '모바일' 미리보기 토글 |
-| 검색 | 건물 이름, 건물+강의실(예: `공학5관 301`) |
+| 검색 | 건물 이름, 건물+강의실(예: `공학7관 301`) |
 | 실제 지도 | OpenStreetMap 2D 지도에 캠퍼스 위치 표시 |
 | 모바일 앱 | PWA(홈 화면 설치·오프라인) + Capacitor 안드로이드 프로젝트(`android/`) |
 
-## 캠퍼스 데이터 (v0.2)
+## 캠퍼스 데이터 (v0.3, 카카오맵 기준)
 
-- **건물 윤곽 128개, 길, 호수, 운동장**은 팀이 준 캠퍼스 지도 캡처(네이버 지도 화면)를 `tools/build_campus.py`로 변환해 만들었습니다.
-  결과물은 `src/campus/campus.json`(건물 윤곽·이름·길찾기 격자)과 `public/campus/ground.jpg`(지면 그림)입니다.
-- **건물 이름 19곳**은 지도 사진에 적힌 이름입니다: 성산홀, 평생교육관, 웅지관, 경영1관, 사회과학1관, 사범1관, 재활과학1관, 공학5관,
-  생명과학3관, 디자인예술1관, 디자인예술대학 5호관, 인문1관, 교수학습지원관, 산학협력단, 창업보육센터 2호관, 입지학사 2호관,
-  신애학사 7호관, 행복기숙사, 골프연습장 (+ 야구장).
-- 지도에 핀은 있지만 이름이 안 보이는 건물은 `미확인 건물 N`으로 나옵니다. 이름을 알면 `tools/build_campus.py`의 `NAMES`에 마커 위치와 함께 넣고 다시 돌리면 됩니다.
+- **건물 윤곽 124개, 길, 호수, 운동장**: 카카오맵 화면 캡처 3장을 카카오맵 장소 좌표(위경도)에 맞춰 이어 붙인 뒤(1px = 1m) 추출했습니다.
+- **건물 이름 67곳**: 카카오맵 장소 검색으로 얻은 실제 좌표에 있는 건물에 붙였습니다(`tools/kakao/pois.py`).
+  붙어 있는 건물은 `공학1관 · 공학2관`처럼 함께 표시됩니다. 운동장·테니스장·광장 등은 지면 라벨로 표시합니다.
+- 결과물: `src/campus/campus.json`(건물 윤곽·이름·길찾기 격자), `public/campus/ground.jpg`(지면 그림)
 
 ### ⚠️ 추정 값
-- 축척: 1px = 3m (캠퍼스 면적 268ha와 맞춰 추정)
-- 층수(일반 5층, 기숙사 9층), 엘리베이터 유무, 강의실 번호(301, 302 …), 정문 위치
-- 거리뷰를 보고 건물 모양·층수를 맞추는 작업은 아직 못 했습니다(작업 환경에서 네이버 지도 접속이 막혀 있었음).
+- 층수(일반 5층, 학사 8층, 온실·축사 1층 등), 엘리베이터 유무, 강의실 번호(301, 302 …)
+- 남쪽·동쪽 입구 위치. 서문은 카카오맵 좌표입니다.
+- 사진에서 윤곽이 안 보인 수상레저스포츠센터, 스마트팜교육센터는 좌표 위치에 기본 상자로 세웠습니다.
 
 ### 데이터 다시 만들기
 ```bash
 pip install opencv-python-headless numpy
-# 캠퍼스 지도 캡처를 tools/campus_map.png 로 저장 (저작권 때문에 저장소에는 넣지 않음)
-python3 tools/build_campus.py tools/campus_map.png /tmp/out
-cp /tmp/out/campus.json src/campus/ && cp /tmp/out/ground.jpg public/campus/
+# 카카오맵 캡처를 k1.png(전체), k2.png(북서쪽 확대), k3.png(중앙·남쪽 확대)로 저장 (저작권 때문에 저장소에는 넣지 않음)
+# tools/kakao/pois.py 의 CP(사진 속 라벨 위치)를 새 캡처에 맞게 고친 뒤:
+python3 tools/kakao/fit.py && python3 tools/kakao/mosaic.py
+python3 tools/kakao/build_kakao.py /tmp/k/mosaic.png /tmp/k/out tools/kakao
+cp /tmp/k/out/campus.json src/campus/ && cp /tmp/k/out/ground.jpg public/campus/
 ```
-지도 캡처는 네이버 지도 화면이므로, 외부에 공개 배포할 때는 지도 이용 약관을 확인하세요.
+(스크립트 안의 `/tmp/k` 경로는 작업 폴더입니다.) 지도 캡처는 카카오맵 화면이므로 외부 공개 배포 전에 이용 약관을 확인하세요.
+v0.2(네이버 지도 캡처 기반) 변환기는 `tools/naver_v0.2/`에 남겨 두었습니다.
 
 ## 실행 방법
 
@@ -73,7 +74,7 @@ npm run preview    # 빌드 결과 미리보기
 index.html            화면 뼈대
 src/data.js           캠퍼스 데이터 읽기·분류·영문 이름
 src/campus/campus.json 지도에서 뽑은 건물 윤곽·이름·길찾기 격자
-tools/build_campus.py 지도 캡처 → campus.json / ground.jpg 변환기
+tools/kakao/           카카오맵 캡처 + 장소 좌표 → campus.json / ground.jpg 변환기
 src/scene.js          Three.js 3D 캠퍼스, 층 분리, 경로 표시
 src/route.js          길찾기(격자 A*, 배리어 프리·우천 가중치)
 src/main.js           화면 동작(탭, 검색, 시간표, 라운지, 지도)

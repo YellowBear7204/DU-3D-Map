@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { BUILDINGS, LANDMARKS, GATES, GROUND, RAW, roomsOf } from './data.js';
+import { BUILDINGS, LANDMARKS, GATES, GROUND, GRID, roomsOf } from './data.js';
 import { nm, t } from './i18n.js';
 
 const FLOOR_H = 3.8;
@@ -47,7 +47,7 @@ export class CampusScene {
     s.background = new THREE.Color('#dbeafe');
     s.fog = new THREE.Fog('#dbeafe', 2400, 4500);
     this.camera = new THREE.PerspectiveCamera(45, 1, 2, 8000);
-    this.home = { pos: new THREE.Vector3(250, 1150, 1250), target: new THREE.Vector3(150, 0, -120) };
+    this.home = { pos: new THREE.Vector3(100, 1000, 1050), target: new THREE.Vector3(80, 0, -60) };
     this.camera.position.copy(this.home.pos);
     const c = (this.controls = new OrbitControls(this.camera, r.domElement));
     c.target.copy(this.home.target);
@@ -148,16 +148,14 @@ export class CampusScene {
 
   buildTrees() {
     // 잔디(3) 칸 중 일부에 나무 — 길·건물·물은 피함
-    const G = RAW.grid;
-    const cells = Uint8Array.from(atob(G.data), (c) => c.charCodeAt(0));
-    const [OX, OY] = RAW.origin_px, S = RAW.scale, k = G.cell / S;
+    const G = GRID, cells = G.cells;
     const ok = (X, Y) => X > 0 && Y > 0 && X < G.w - 1 && Y < G.h - 1 &&
       [-1, 0, 1].every((dy) => [-1, 0, 1].every((dx) => cells[(Y + dy) * G.w + X + dx] === 3));
     const rnd = rand(7);
     const spots = [];
     for (let tries = 0; spots.length < 1400 && tries < 40000; tries++) {
       const X = Math.floor(rnd() * G.w), Y = Math.floor(rnd() * G.h);
-      if (ok(X, Y)) spots.push([((X + rnd()) * k - OX) * S, ((Y + rnd()) * k - OY) * S, 0.8 + rnd() * 0.8]);
+      if (ok(X, Y)) spots.push([G.x0 + (X + rnd()) * G.cell, G.z0 + (Y + rnd()) * G.cell, 0.8 + rnd() * 0.8]);
     }
     const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.6, 0.8, 4, 6), new THREE.MeshStandardMaterial({ color: '#7c5a3a' }), spots.length);
     const leaves = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(4.5, 0), new THREE.MeshStandardMaterial({ color: '#4d8b3c', flatShading: true }), spots.length);
@@ -181,7 +179,7 @@ export class CampusScene {
       this.scene.add(o);
       this.extraLabels.push(o);
     };
-    LANDMARKS.filter((l) => !l.ko.startsWith('대구대학교')).forEach((l) => add(l, 'landmark', 4));
+    LANDMARKS.forEach((l) => add(l, 'landmark' + (l.kind === 'f' ? ' field' : ''), 4));
     GATES.forEach((g) => add(g, 'gate', 14));
     this.refreshLabels();
   }
@@ -374,5 +372,21 @@ export class CampusScene {
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
+    if ((this.frame = (this.frame || 0) + 1) % 12 === 0) this.declutter();
+  }
+
+  // 겹치는 건물 라벨 숨기기 (큰 건물 라벨 우선)
+  declutter() {
+    if (!this.labelOrder) this.labelOrder = [...this.buildings.values()].filter((x) => x.label).sort((a, b) => b.b.area - a.b.area);
+    const placed = [];
+    for (const { label } of this.labelOrder) {
+      const el = label.element;
+      if (!label.visible || el.style.display === 'none') { el.classList.remove('hidden-overlap'); continue; }
+      el.classList.remove('hidden-overlap');
+      const r = el.getBoundingClientRect();
+      if (!r.width) continue;
+      if (placed.some((p) => r.left < p.right + 2 && r.right > p.left - 2 && r.top < p.bottom + 2 && r.bottom > p.top - 2)) el.classList.add('hidden-overlap');
+      else placed.push(r);
+    }
   }
 }
