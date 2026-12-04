@@ -142,7 +142,7 @@ function onGps(pos) {
     ME.x = p.x; ME.z = p.z;
     scene.setMyLocation({ ...p, acc: accuracy, heading: heading ?? NaN });
     gpsMsg('gpsOn', Math.round(accuracy));
-    if (gps.first) { gps.first = false; scene.flyTo(p.x, p.z); }
+    if (gps.first) { gps.first = false; scene.flyToXZ(p.x, p.z); }
   } else {
     ME.x = ME.z = null;
     scene.setMyLocation(null);
@@ -156,7 +156,7 @@ function onGpsErr(err) {
   else gpsMsg('gpsUnavailable');
 }
 $('#gpsBtn').addEventListener('click', () => {
-  if (gps.watch !== null) { if (ME.x != null) scene.flyTo(ME.x, ME.z); return; }
+  if (gps.watch !== null) { if (ME.x != null) scene.flyToXZ(ME.x, ME.z); return; }
   if (!('geolocation' in navigator)) return gpsMsg('gpsNone');
   gps.first = true;
   $('#gpsBtn').classList.add('on');

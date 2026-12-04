@@ -429,7 +429,7 @@ export class CampusScene {
     if (m.arrow.visible) m.arrowHolder.rotation.y = -THREE.MathUtils.degToRad(p.heading);
   }
   setMyLabel(text) { this.meText = text; if (this.me) this.me.label.element.textContent = text; }
-  flyTo(x, z, dist = 420) {
+  flyToXZ(x, z, dist = 420) {
     const tgt = new THREE.Vector3(x, 0, z);
     const off = new THREE.Vector3().subVectors(this.camera.position, this.controls.target).setLength(dist);
     this.anim = { t: 0, fromPos: this.camera.position.clone(), fromTgt: this.controls.target.clone(), toPos: tgt.clone().add(off), toTgt: tgt };
