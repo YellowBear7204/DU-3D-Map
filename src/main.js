@@ -85,10 +85,11 @@ function renderExplore() {
     <h3>${esc(nm(b))} <span class="est">${t('estimate')}</span></h3>
     <p class="muted">${esc(nm(college))}</p>
     <dl>
-      <dt>${t('floors')}</dt><dd>${b.floors}${t('floorUnit')} <span class="est">${t(b.floorsFromRooms ? 'floorsRooms' : b.floorsChecked ? 'rvChecked' : 'estimate')}</span></dd>
+      <dt>${t('floors')}</dt><dd>${b.floors}${t('floorUnit')} <span class="est">${t(b.floorsFromVR ? 'floorsVR' : b.floorsFromRooms ? 'floorsRooms' : b.floorsChecked ? 'rvChecked' : 'estimate')}</span></dd>
       <dt>${t('elevator')}</dt><dd>${b.elevator ? t('yes') : t('no')} <span class="est">${t('estimate')}</span></dd>
       <dt>${t('area')}</dt><dd>${Math.round(b.area || 0).toLocaleString()} m²</dd>
     </dl>
+    ${b.facilities ? `<p class="muted">${t('facilities')} <span class="est">${t('vrSrc')}</span></p><p class="facil">${b.facilities.map(esc).join(' · ')}</p>` : ''}
     ${rooms.length ? `<p class="muted">${t('rooms')} · ${state.floor}${t('floorUnit')} <span class="est">${t(planOf(b, state.floor) ? 'roomsPlan' : b.realRooms ? 'roomsReal' : 'estimate')}</span></p><div class="chips">${rooms.map((r) => `<button class="chip" data-room="${r}">${r}</button>`).join('')}</div>` : ''}
     <div class="row"><button class="primary" id="routeHere">${t('routeHere')}</button></div>`;
   $('#routeHere').onclick = () => { routeState.to = b.id; routeState.floor = state.floor || 1; renderRouteForm(); showTab('route'); runRoute(); };

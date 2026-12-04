@@ -138,3 +138,4 @@ body.force-mobile .est-note { bottom: 104px; right: 12px; }
 .mapLinks { position: absolute; left: 12px; bottom: 34px; display: flex; gap: 8px; z-index: 2; }
 .mapLinks a { background: #fee500; color: #191919; font-weight: 600; padding: 8px 12px; border-radius: 10px; text-decoration: none; font-size: 13px; box-shadow: 0 2px 6px rgba(0,0,0,.2); }
 .mapNote { position: absolute; left: 12px; bottom: 10px; z-index: 2; background: rgba(255,255,255,.85); padding: 2px 8px; border-radius: 6px; color: #475569; }
+.facil { font-size: 12px; line-height: 1.5; margin: 2px 0 8px; color: #334155; }

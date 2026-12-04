@@ -9,6 +9,7 @@ import bridges from './campus/bridges.json';
 import parking from './campus/parking.json';
 import plans from './campus/plans.json';
 import roomsJson from './campus/rooms.json';
+import vrFix from './campus/vr_fixes.json';
 import terrain from './campus/terrain.json';
 
 // 캠퍼스 범위: 사용자가 카카오맵에 그린 파란 선 (x=동, z=남, m)
@@ -112,7 +113,13 @@ const baseOf = (b) => Math.min(heightAt(b.c[0], b.c[1]), ...b.poly.map(([x, z]) 
 function roomFloor(r) { return +(r.length === 4 ? r[1] : r[0]); }
 let unnamed = 0;
 const isHall = (n) => /관$|관\)$/.test(n);
-export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])).map((b) => {
+// VR 캠퍼스 투어 + 카카오 장소 좌표로 확인한 이름·별칭 (vr_fixes.json)
+const fixB = (b) => {
+  const name = vrFix.names[b.id], extra = vrFix.aliases[b.id];
+  if (!name && !extra) return b;
+  return { ...b, name: name ?? b.name, partOf: name ? undefined : b.partOf, aliases: [...(b.aliases || []), ...(extra || [])] };
+};
+export const BUILDINGS = campus.buildings.map(fixB).filter((b) => inCampus(b.c[0], b.c[1])).map((b) => {
   const all = b.name ? [b.name, ...b.aliases].sort((x, y) => isHall(y) - isHall(x)) : [];
   // partOf: 지도 이름표 글자에 갈려 따로 잡힌 같은 건물의 한 조각 → 그 건물의 층수·색을 따름
   const key = all.length ? all : b.partOf ? [b.partOf] : [];
@@ -120,7 +127,8 @@ export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])
   const ko = all.length ? all.join(' · ') : b.partOf ? `${b.partOf} (일부)` : `미확인 건물 ${++unnamed}`;
   // 카카오 로드뷰로 확인한 층수가 있으면 그것을 씀 (붙은 건물은 가장 높은 값)
   const seen = key.map((n) => roadview.floors[n]).filter(Boolean);
-  const seenFloors = seen.length ? Math.max(...seen) : b.floors;
+  const vrMin = Math.max(0, ...key.map((n) => vrFix.floorsMin[n]?.[0] ?? 0));
+  const seenFloors = Math.max(seen.length ? Math.max(...seen) : b.floors, vrMin);
   // 학교 시간표의 강의실 번호에 더 높은 층이 나오면 그 층수까지 올림 (예: 1607호 → 6층)
   const real = key.map((n) => roomsJson.rooms[n]).find(Boolean) || null;
   const realTop = real ? Math.max(...real.map(roomFloor)) : 0;
@@ -140,7 +148,9 @@ export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])
     floors,
     floorsChecked: seen.length > 0,
     floorsFromRooms: realTop > seenFloors,
+    floorsFromVR: vrMin > 0 && vrMin >= realTop,
     realRooms: real,
+    facilities: key.map((n) => vrFix.facilities[n]).find(Boolean) || null, // VR 투어 시설 안내
     podium: shape?.podium ?? floors, // 이 층까지는 전체 윤곽, 위는 탑 모양
     towerScale: shape?.towerScale ?? 1,
     poly: b.poly,
