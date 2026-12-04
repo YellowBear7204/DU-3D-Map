@@ -7,3 +7,4 @@ ios/App/Pods/
 tools/**/*.png
 tools/*.png
 tools/**/*.npy
+__pycache__/
