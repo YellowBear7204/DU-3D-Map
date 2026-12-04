@@ -78,7 +78,7 @@ export class CampusScene {
 
     this.buildGround();
     this.buildBuildings();
-    this.buildTrees();
+    // 나무 모양은 사용자 요청으로 그리지 않음 (2026-12-04)
     this.buildMarkers();
     this.routeGroup = new THREE.Group();
     this.planGroup = new THREE.Group();
@@ -407,9 +407,18 @@ export class CampusScene {
     this.anim = { t: 0, fromPos: this.camera.position.clone(), fromTgt: this.controls.target.clone(), toPos: pos, toTgt: this.home.target.clone() };
   }
 
+  // 층 평면 지우기: CSS2D 이름표(강의실 번호)는 장면에서 빼도 글자 요소가 화면에 남으므로 직접 지움
+  clearPlan() {
+    this.planGroup.traverse((o) => {
+      if (o.isCSS2DObject) o.element.remove();
+      if (o.geometry) o.geometry.dispose();
+    });
+    this.planGroup.clear();
+  }
+
   setFocus(buildingId, floor, move = true) {
     this.focus = { building: buildingId, floor };
-    this.planGroup.clear();
+    this.clearPlan();
     for (const [id, item] of this.buildings) {
       const sel = id === buildingId;
       item.floors.forEach((f, i) => {
