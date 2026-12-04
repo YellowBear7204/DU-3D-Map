@@ -515,9 +515,11 @@ export class CampusScene {
       for (const [name, num, a, z, kind] of rows) {
         const len = Math.max(1, Math.abs(sx(z) - sx(a)) - 0.5);
         const span = kind === 'span';
-        const d = span ? Sd - 1 : depth;
+        const half = kind === 'outer' || kind === 'inner'; // 같은 쪽 줄을 바깥·안쪽 반씩 (공학5관 1층 강당·5106)
+        const d = span ? Sd - 1 : half ? depth / 2 - 0.2 : depth;
+        const off = half ? (kind === 'outer' ? depth * 0.75 : depth * 0.25) : depth / 2;
         const mat = kind === 'elev' ? mats.elev : span ? mats.big : /교수$/.test(name) ? mats.prof : num ? mats.lab : mats.room;
-        const m = put(new THREE.Mesh(new THREE.BoxGeometry(len, 2.6, d), mat), (sx(a) + sx(z)) / 2, span ? 0 : side * (corrW / 2 + depth / 2 + 0.3), 1.7);
+        const m = put(new THREE.Mesh(new THREE.BoxGeometry(len, 2.6, d), mat), (sx(a) + sx(z)) / 2, span ? 0 : side * (corrW / 2 + off + 0.3), 1.7);
         m.castShadow = true;
         const text = kind === 'elev' ? `🛗 ${t('elev')}` : num ? `${num}호 ${name}` : name;
         tag(m, text, 'plan ' + (kind === 'elev' ? 'core' : /교수$/.test(name) ? 'prof' : span ? 'lounge' : ''), 2.5);
