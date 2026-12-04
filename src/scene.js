@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { BUILDINGS, LANDMARKS, GATES, GROUND, GRID, roomsOf, BRIDGES, heightAt, TERRAIN } from './data.js';
+import { BUILDINGS, LANDMARKS, GATES, GROUND, GRID, roomsOf, BRIDGES, heightAt, TERRAIN, inCampus } from './data.js';
 import { nm, t } from './i18n.js';
 
 const FLOOR_H = 3.8;
@@ -99,14 +99,48 @@ export class CampusScene {
     const tex = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'campus/ground.jpg');
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
-    // 지형: 평면을 잘게 나눠 꼭짓점마다 높이(heightAt)를 줌. 회전 후 로컬 z가 위쪽(y)
-    const geo = new THREE.PlaneGeometry(GROUND.w, GROUND.h, Math.round(GROUND.w / 8), Math.round(GROUND.h / 8));
-    const pos = geo.attributes.position;
-    for (let i = 0; i < pos.count; i++) pos.setZ(i, heightAt(GROUND.cx + pos.getX(i), GROUND.cz - pos.getY(i)));
+    // 지형: 5m 격자 삼각형 중 파란 선(캠퍼스 범위) 안에 있는 것만 그림. 선 자체는 그리지 않음
+    const STEP = 5;
+    const nx = Math.round(GROUND.w / STEP), nz = Math.round(GROUND.h / STEP);
+    const x0 = GROUND.cx - GROUND.w / 2, z0 = GROUND.cz - GROUND.h / 2;
+    const vid = (i, j) => j * (nx + 1) + i;
+    const P = [], UV = [], IDX = [];
+    for (let j = 0; j <= nz; j++) for (let i = 0; i <= nx; i++) {
+      const x = x0 + (i * GROUND.w) / nx, z = z0 + (j * GROUND.h) / nz;
+      P.push(x, heightAt(x, z), z); UV.push(i / nx, 1 - j / nz);
+    }
+    const edgeCount = new Map();
+    const addTri = (a, b, c) => {
+      const cx = (P[a * 3] + P[b * 3] + P[c * 3]) / 3, cz = (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3;
+      if (!inCampus(cx, cz)) return;
+      IDX.push(a, b, c);
+      for (const [u, v] of [[a, b], [b, c], [c, a]]) {
+        const k = u < v ? u + ',' + v : v + ',' + u;
+        edgeCount.set(k, (edgeCount.get(k) || 0) + 1);
+      }
+    };
+    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
+      const a = vid(i, j), b = vid(i + 1, j), c = vid(i, j + 1), d = vid(i + 1, j + 1);
+      addTri(a, c, b); addTri(b, c, d);
+    }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+    geo.setAttribute('uv', new THREE.Float32BufferAttribute(UV, 2));
+    geo.setIndex(IDX);
     geo.computeVertexNormals();
     const g = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex }));
-    g.rotation.x = -Math.PI / 2;
-    g.position.set(GROUND.cx, 0, GROUND.cz);
+    // 범위 가장자리: 땅 두께가 보이도록 바닥까지 흙벽 (선 표시는 없음)
+    const S = [];
+    for (const [k, n] of edgeCount) {
+      if (n !== 1) continue;
+      const [u, v] = k.split(',').map(Number);
+      const ux = P[u * 3], uy = P[u * 3 + 1], uz = P[u * 3 + 2], vx = P[v * 3], vy = P[v * 3 + 1], vz = P[v * 3 + 2];
+      S.push(ux, uy, uz, vx, vy, vz, vx, -0.3, vz, ux, uy, uz, vx, -0.3, vz, ux, -0.3, uz);
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.Float32BufferAttribute(S, 3));
+    sg.computeVertexNormals();
+    this.scene.add(new THREE.Mesh(sg, new THREE.MeshStandardMaterial({ color: '#b9a98c', side: THREE.DoubleSide, roughness: 1 })));
     g.receiveShadow = true;
     this.scene.add(g);
   }
@@ -233,7 +267,7 @@ export class CampusScene {
     const spots = [];
     for (let tries = 0; spots.length < 1400 && tries < 40000; tries++) {
       const X = Math.floor(rnd() * G.w), Y = Math.floor(rnd() * G.h);
-      if (ok(X, Y)) spots.push([G.x0 + (X + rnd()) * G.cell, G.z0 + (Y + rnd()) * G.cell, 0.8 + rnd() * 0.8]);
+      if (ok(X, Y) && inCampus(G.x0 + (X + 0.5) * G.cell, G.z0 + (Y + 0.5) * G.cell)) spots.push([G.x0 + (X + rnd()) * G.cell, G.z0 + (Y + rnd()) * G.cell, 0.8 + rnd() * 0.8]);
     }
     const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.6, 0.8, 4, 6), new THREE.MeshStandardMaterial({ color: '#7c5a3a' }), spots.length);
     const leaves = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(4.5, 0), new THREE.MeshStandardMaterial({ color: '#4d8b3c', flatShading: true }), spots.length);

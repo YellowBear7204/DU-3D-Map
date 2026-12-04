@@ -40,6 +40,7 @@ export const CAMPUS = {
 const MLAT = 110950, MLON = 111320 * Math.cos((campus.origin.lat * Math.PI) / 180);
 export const toLocal = (lat, lon) => ({ x: (lon - campus.origin.lon) * MLON, z: -(lat - campus.origin.lat) * MLAT });
 export { distToBoundary };
+const nearCampus = (x, z, m) => inCampus(x, z) || distToBoundary(x, z) <= m;
 // GPS 내 위치 (길찾기 출발지로도 씀)
 export const ME = { id: 'me', ko: '내 위치 (GPS)', en: 'My location (GPS)', x: null, z: null, floors: 1 };
 
@@ -106,7 +107,7 @@ const baseOf = (b) => Math.min(heightAt(b.c[0], b.c[1]), ...b.poly.map(([x, z]) 
 
 let unnamed = 0;
 const isHall = (n) => /관$|관\)$/.test(n);
-export const BUILDINGS = campus.buildings.map((b) => {
+export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])).map((b) => {
   const all = b.name ? [b.name, ...b.aliases].sort((x, y) => isHall(y) - isHall(x)) : [];
   // partOf: 지도 이름표 글자에 갈려 따로 잡힌 같은 건물의 한 조각 → 그 건물의 층수·색을 따름
   const key = all.length ? all : b.partOf ? [b.partOf] : [];
@@ -144,8 +145,8 @@ export const BUILDINGS = campus.buildings.map((b) => {
 // 이름 있는 건물 → 핀 표시된 미확인 건물 → 나머지 순으로 정렬
 BUILDINGS.sort((a, b) => (b.named - a.named) || a.ko.localeCompare(b.ko, 'ko', { numeric: true }));
 
-export const LANDMARKS = campus.landmarks.filter((l) => l.kind !== 'g').map((l) => ({ ko: l.name, en: EN[l.name] ?? l.name, kind: l.kind, x: l.p[0], z: l.p[1] }));
-export const GATES = campus.gates.map((g, i) => ({ id: 'gate' + i, ko: g.name + (i === 0 ? '' : '(추정)'), en: EN[g.name] ?? g.name, x: g.p[0], z: g.p[1] }));
+export const LANDMARKS = campus.landmarks.filter((l) => l.kind !== 'g' && inCampus(l.p[0], l.p[1])).map((l) => ({ ko: l.name, en: EN[l.name] ?? l.name, kind: l.kind, x: l.p[0], z: l.p[1] }));
+export const GATES = campus.gates.map((g, i) => ({ id: 'gate' + i, ko: g.name + (i === 0 ? '' : '(추정)'), en: EN[g.name] ?? g.name, x: g.p[0], z: g.p[1] })).filter((g) => nearCampus(g.x, g.z, 40));
 
 // 지면 범위 (m)
 const GR = campus.ground;
@@ -157,6 +158,11 @@ export const GRID = (() => {
   const bytes = Uint8Array.from(atob(g.data), (c) => c.charCodeAt(0));
   const cells = new Uint8Array(g.w * g.h);
   for (let i = 0; i < cells.length; i++) cells[i] = (bytes[i >> 2] >> ((i & 3) * 2)) & 3;
+  // 파란 선 밖은 길찾기에서 제외 (선 바깥 30m까지는 출입구 연결용으로 남김)
+  for (let r = 0; r < g.h; r++) for (let c = 0; c < g.w; c++) {
+    const i = r * g.w + c;
+    if (cells[i] && !nearCampus(g.x0 + (c + 0.5) * g.cell, g.z0 + (r + 0.5) * g.cell, 30)) cells[i] = 0;
+  }
   return { w: g.w, h: g.h, cell: g.cell, x0: g.x0, z0: g.z0, cells };
 })();
 
