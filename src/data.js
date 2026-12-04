@@ -8,6 +8,7 @@ import boundary from './campus/boundary.json';
 import bridges from './campus/bridges.json';
 import parking from './campus/parking.json';
 import plans from './campus/plans.json';
+import roomsJson from './campus/rooms.json';
 import terrain from './campus/terrain.json';
 
 // 캠퍼스 범위: 사용자가 카카오맵에 그린 파란 선 (x=동, z=남, m)
@@ -107,6 +108,8 @@ export const TERRAIN = { w: TER.w, h: TER.h, cell: TER.cell, x0: TER.x0, z0: TER
 // 건물 바닥 높이: 윤곽 위 가장 낮은 지점 (비탈에선 높은 쪽이 땅에 묻힘)
 const baseOf = (b) => Math.min(heightAt(b.c[0], b.c[1]), ...b.poly.map(([x, z]) => heightAt(x, z)));
 
+// 강의실 번호 → 층: 4자리는 둘째 자리(7405 → 4층), 3자리는 첫째 자리(공공인재관 220 → 2층)
+function roomFloor(r) { return +(r.length === 4 ? r[1] : r[0]); }
 let unnamed = 0;
 const isHall = (n) => /관$|관\)$/.test(n);
 export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])).map((b) => {
@@ -117,7 +120,11 @@ export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])
   const ko = all.length ? all.join(' · ') : b.partOf ? `${b.partOf} (일부)` : `미확인 건물 ${++unnamed}`;
   // 카카오 로드뷰로 확인한 층수가 있으면 그것을 씀 (붙은 건물은 가장 높은 값)
   const seen = key.map((n) => roadview.floors[n]).filter(Boolean);
-  const floors = seen.length ? Math.max(...seen) : b.floors;
+  const seenFloors = seen.length ? Math.max(...seen) : b.floors;
+  // 학교 시간표의 강의실 번호에 더 높은 층이 나오면 그 층수까지 올림 (예: 1607호 → 6층)
+  const real = key.map((n) => roomsJson.rooms[n]).find(Boolean) || null;
+  const realTop = real ? Math.max(...real.map(roomFloor)) : 0;
+  const floors = Math.max(seenFloors, realTop);
   const shape = key.map((n) => roadview.shape[n]).find(Boolean);
   return {
     id: b.id,
@@ -132,6 +139,8 @@ export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])
     color: COLORS[college],
     floors,
     floorsChecked: seen.length > 0,
+    floorsFromRooms: realTop > seenFloors,
+    realRooms: real,
     podium: shape?.podium ?? floors, // 이 층까지는 전체 윤곽, 위는 탑 모양
     towerScale: shape?.towerScale ?? 1,
     poly: b.poly,
@@ -184,6 +193,8 @@ export function floorOfRoom(b, num) {
 export function roomsOf(b, floor) {
   const plan = planOf(b, floor);
   if (plan) return [...plan.top, ...plan.bottom].map((r) => r[1]).filter(Boolean);
+  // 학교 강의시간표에 나온 실제 강의실 번호 (rooms.json). 수업 없는 층은 빈 목록
+  if (b.realRooms) return b.realRooms.filter((r) => roomFloor(r) === floor);
   const L = Math.max(b.rect.w, b.rect.d);
   const n = Math.min(14, Math.max(4, Math.round(L / 9)));
   return Array.from({ length: n }, (_, i) => `${floor}${String(i + 1).padStart(2, '0')}`);

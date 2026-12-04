@@ -1,5 +1,5 @@
 import './style.css';
-import { CAMPUS, COLLEGES, BUILDINGS, GATES, ME, toLocal, inCampus, distToBoundary, roomsOf, floorOfRoom } from './data.js';
+import { CAMPUS, COLLEGES, BUILDINGS, GATES, ME, toLocal, inCampus, distToBoundary, roomsOf, floorOfRoom, planOf } from './data.js';
 import { t, nm, getLang, setLang } from './i18n.js';
 import { findRoute, placeOf } from './route.js';
 import { CampusScene } from './scene.js';
@@ -85,11 +85,11 @@ function renderExplore() {
     <h3>${esc(nm(b))} <span class="est">${t('estimate')}</span></h3>
     <p class="muted">${esc(nm(college))}</p>
     <dl>
-      <dt>${t('floors')}</dt><dd>${b.floors}${t('floorUnit')} <span class="est">${t(b.floorsChecked ? 'rvChecked' : 'estimate')}</span></dd>
+      <dt>${t('floors')}</dt><dd>${b.floors}${t('floorUnit')} <span class="est">${t(b.floorsFromRooms ? 'floorsRooms' : b.floorsChecked ? 'rvChecked' : 'estimate')}</span></dd>
       <dt>${t('elevator')}</dt><dd>${b.elevator ? t('yes') : t('no')} <span class="est">${t('estimate')}</span></dd>
       <dt>${t('area')}</dt><dd>${Math.round(b.area || 0).toLocaleString()} m²</dd>
     </dl>
-    ${rooms.length ? `<p class="muted">${t('rooms')} · ${state.floor}${t('floorUnit')}</p><div class="chips">${rooms.map((r) => `<button class="chip" data-room="${r}">${r}</button>`).join('')}</div>` : ''}
+    ${rooms.length ? `<p class="muted">${t('rooms')} · ${state.floor}${t('floorUnit')} <span class="est">${t(planOf(b, state.floor) ? 'roomsPlan' : b.realRooms ? 'roomsReal' : 'estimate')}</span></p><div class="chips">${rooms.map((r) => `<button class="chip" data-room="${r}">${r}</button>`).join('')}</div>` : ''}
     <div class="row"><button class="primary" id="routeHere">${t('routeHere')}</button></div>`;
   $('#routeHere').onclick = () => { routeState.to = b.id; routeState.floor = state.floor || 1; renderRouteForm(); showTab('route'); runRoute(); };
   $$('.chip', card).forEach((c) => (c.onclick = () => { routeState.to = b.id; routeState.floor = state.floor; renderRouteForm(); showTab('route'); runRoute(); }));
@@ -300,7 +300,7 @@ $('#q').addEventListener('input', (e) => {
 });
 
 // ---------- 3D / 실제 지도 ----------
-let leafletMap;
+let kakaoMapReady = false;
 async function setView(v) {
   $$('#viewSeg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   $('#three').hidden = v !== '3d';
@@ -308,14 +308,16 @@ async function setView(v) {
   $('#navPad').hidden = v !== '3d';
   $('#navHint').hidden = v !== '3d';
   if (v === 'map') {
-    if (!leafletMap) {
-      const L = (await import('leaflet')).default;
-      await import('leaflet/dist/leaflet.css');
-      leafletMap = L.map('map').setView([CAMPUS.lat, CAMPUS.lng], 16);
-      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19, attribution: '&copy; OpenStreetMap contributors' }).addTo(leafletMap);
-      L.circleMarker([CAMPUS.lat, CAMPUS.lng], { radius: 10, color: '#1d4ed8', fillOpacity: 0.8 }).addTo(leafletMap).bindPopup(`<b>${esc(nm(CAMPUS.name))}</b><br>${esc(nm(CAMPUS.address))}<br><small>${esc(t('mapNote'))}</small>`).openPopup();
+    // 카카오맵 '지도 퍼가기' 공식 소스(키 없음)를 별도 페이지(public/kakao-map.html)에 넣고 iframe으로 보여 줌
+    // (퍼가기 스크립트가 document.write를 써서 앱 화면에 바로 넣을 수 없음)
+    if (!kakaoMapReady) {
+      kakaoMapReady = true;
+      const base = import.meta.env.BASE_URL;
+      $('#map').innerHTML = `<iframe class="kakaoFrame" title="카카오맵" src="${base}kakao-map.html"></iframe>
+        <div class="mapLinks"><a href="https://map.kakao.com/?itemId=17561073" target="_blank" rel="noopener">${esc(t('kakaoOpen'))}</a>
+        <a href="https://map.kakao.com/?from=roughmap&amp;eName=%EB%8C%80%EA%B5%AC%EB%8C%80%ED%95%99%EA%B5%90%EA%B2%BD%EC%82%B0%EC%BA%A0%ED%8D%BC%EC%8A%A4%20%EC%84%B1%EC%82%B0%ED%99%80&amp;eX=917813.0&amp;eY=672222.0" target="_blank" rel="noopener">${esc(t('kakaoRoute'))}</a></div>
+        <small class="mapNote">${esc(t('mapNote'))}</small>`;
     }
-    setTimeout(() => leafletMap.invalidateSize(), 50);
   }
 }
 $$('#viewSeg button').forEach((b) => b.addEventListener('click', () => setView(b.dataset.view)));

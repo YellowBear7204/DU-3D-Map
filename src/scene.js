@@ -459,6 +459,7 @@ export class CampusScene {
     const L = Math.max(b.rect.w, b.rect.d), Sd = Math.min(b.rect.w, b.rect.d);
     const put = (mesh, l, s, y) => { mesh.position.set(along ? l : s, y, along ? s : l); if (!along) mesh.rotation.y = Math.PI / 2; root.add(mesh); return mesh; };
     const tag = (mesh, text, cls, dy) => {
+      if (!text) return;
       const el = document.createElement('div');
       el.className = 'label room ' + (cls || '');
       el.textContent = text;
@@ -471,7 +472,9 @@ export class CampusScene {
     put(new THREE.Mesh(new THREE.BoxGeometry(L - 2, 0.1, corrW), new THREE.MeshStandardMaterial({ color: '#e2e8f0' })), 0, 0, 0.45);
     const plan = planOf(b, floor);
     if (plan) { this.buildRealPlan(b, floor, plan, { put, tag, L, Sd, corrW }); return; }
-    const rooms = roomsOf(b, floor);
+    const real = roomsOf(b, floor);
+    // 학교 시간표에 이 층 강의실이 없으면 번호 없는 방 4칸만 (번호를 지어내지 않음)
+    const rooms = real.length ? real : b.realRooms ? ['', '', '', ''] : real;
     const core = Math.min(7, L * 0.12);
     const usable = L - core * 2 - 2;
     const rowA = Math.ceil(rooms.length / 2), rowB = rooms.length - rowA;
