@@ -3,6 +3,10 @@
 대구대학교 경산캠퍼스(경상북도 경산시 대구대로 201)를 3D로 보여 주는 **웹 사이트 + 모바일 앱**입니다.
 팀 기획서 「대구대학교 3D 맵 시스템」의 기능 중 웹/앱 1차 버전으로 만들 수 있는 부분을 구현했습니다.
 
+- 🌐 **웹 사이트**: https://yellowbear7204.github.io/DU-3D-Map/
+- 📱 **안드로이드 APK**: [Releases › latest](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/latest) 에서 `DU-3D-Map.apk` 다운로드
+- `main`에 커밋하면 GitHub Actions(`.github/workflows/deploy.yml`)가 웹 사이트를 다시 배포하고 APK를 새로 만듭니다.
+
 ## 구현된 기능 (기획서 대응)
 
 | 기획서 항목 | 구현 내용 |
