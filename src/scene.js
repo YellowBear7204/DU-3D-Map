@@ -500,7 +500,9 @@ export class CampusScene {
   buildRealPlan(b, floor, plan, { put, tag, L, Sd, corrW }) {
     const P = (b.names || []).map((n) => PLANS_META(n)).find(Boolean);
     const X0 = P ? P.x0 : 175, X1 = P ? P.x1 : 1355;
-    const sx = (x) => ((x - X0) / (X1 - X0) - 0.5) * (L - 1);
+    // 사용자 확인(2026-12-04): 안내도 좌우는 건물 긴 방향과 반대 → flip
+    const dir = P && P.flip ? -1 : 1;
+    const sx = (x) => dir * ((x - X0) / (X1 - X0) - 0.5) * (L - 1);
     const depth = Math.max(2, (Sd - corrW) / 2 - 0.6);
     const mats = {
       room: new THREE.MeshStandardMaterial({ color: '#cbd5e1' }),
@@ -511,7 +513,7 @@ export class CampusScene {
     };
     for (const [rows, side] of [[plan.top, -1], [plan.bottom, 1]]) {
       for (const [name, num, a, z, kind] of rows) {
-        const len = Math.max(1, sx(z) - sx(a) - 0.5);
+        const len = Math.max(1, Math.abs(sx(z) - sx(a)) - 0.5);
         const span = kind === 'span';
         const d = span ? Sd - 1 : depth;
         const mat = kind === 'elev' ? mats.elev : span ? mats.big : /교수$/.test(name) ? mats.prof : num ? mats.lab : mats.room;
