@@ -67,7 +67,7 @@ const RULES = [
 ];
 const EN = {
   'DGB평생교육관': 'DGB Lifelong Education Hall', '검도관': 'Kendo Hall', '경영2관': 'Business Hall 2', '경영대학 강당동': 'Business College Auditorium', '계사': 'Poultry House', '공공인재관': 'Public Talent Hall',
-  '공동훈련센터': 'Joint Training Center', '공학1관': 'Engineering Hall 1', '공학2관': 'Engineering Hall 2', '공학3관': 'Engineering Hall 3', '공학7관': 'Engineering Hall 7', '공학8관': 'Engineering Hall 8',
+  '공동훈련센터': 'Joint Training Center', 'AZIT메이커스페이스': 'AZIT Makerspace', '공학1관': 'Engineering Hall 1', '공학2관': 'Engineering Hall 2', '공학3관': 'Engineering Hall 3', '공학7관': 'Engineering Hall 7', '공학8관': 'Engineering Hall 8',
   '교수연구동': 'Faculty Research Bldg', '국제관': 'International Hall', '기술창업HUB센터': 'Tech Startup HUB', '농장관리사': 'Farm Office', '대구사이버대학교 본교': 'Daegu Cyber University', '돈사': 'Pig House',
   '디자인예술2관': 'Design & Arts Hall 2', '디자인예술3관': 'Design & Arts Hall 3', '디자인예술5관': 'Design & Arts Hall 5', '마사': 'Stable', '문천관': 'Muncheon Hall', '물류센터': 'Logistics Center', '보건진료소': 'Health Clinic',
   '사범2관': 'Education Hall 2', '사범3관': 'Education Hall 3', '생명과학1관': 'Life Sciences Hall 1', '생명과학2관': 'Life Sciences Hall 2', '생명과학5관': 'Life Sciences Hall 5', '생명과학6관': 'Life Sciences Hall 6',

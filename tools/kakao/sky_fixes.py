@@ -6,6 +6,7 @@ sky_fixes.json 항목 (좌표는 로컬 m, x=동 z=남):
   {"poly": [[x,z],...], "name": 선택}          지도에서 빠졌거나 잘린 건물 윤곽
   {"assign": "이름", "at": [x,z]}             지도 1단계 확대 이름표 자리의 건물에 이름
   {"copy": "건물이름", "dx": m, "dz": m, "name": "새 이름"}  같은 모양 건물을 옮겨 복사
+  {"set": [x,z], "name": .., "aliases": [..], "partOf": .., "floors": n}  사용자가 직접 정한 이름 등 (그 점 3m 안 건물, 맨 마지막에 적용)
 
 - 이름을 준 항목은 같은 이름의 임시 상자·겹친 조각을 대신함.
 - 새 윤곽 안에 60% 이상 들어간 기존 윤곽은 합쳐서 하나로 만들고 이름·별칭·partOf를 물려받음.
@@ -56,7 +57,7 @@ def make(poly, base, idx):
 
 added = []
 for i, f in enumerate(F):
-    if 'assign' in f:
+    if 'assign' in f or 'set' in f:
         continue
     if 'copy' in f:
         s = next(b for b in B if b['name'] == f['copy'])
@@ -124,6 +125,23 @@ for f in F:
     tgt['name'] = n
     tgt.pop('partOf', None)
     print('이름', n, '→', tgt['id'])
+
+# 사용자가 직접 정한 이름·별칭 (다른 규칙 없이 그대로 씀)
+for f in F:
+    if 'set' not in f:
+        continue
+    pt = Point(f['set'])
+    tgt = min(B, key=lambda b: P(b).distance(pt))
+    if P(tgt).distance(pt) > 3:
+        print('지정 위치에 건물 없음:', f)
+        continue
+    for k in ('name', 'aliases', 'partOf', 'floors'):
+        if k in f:
+            if f[k] is None:
+                tgt.pop(k, None) if k == 'partOf' else tgt.__setitem__(k, None)
+            else:
+                tgt[k] = f[k]
+    print('지정', tgt['id'], tgt.get('name'), tgt.get('aliases'))
 
 # 길찾기 격자: 새 윤곽 안을 2(건물)로
 g = D['grid']
