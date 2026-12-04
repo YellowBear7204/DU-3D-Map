@@ -33,7 +33,17 @@
       <div id="stage">
         <div id="three"></div>
         <div id="map" hidden></div>
-        <button id="homeBtn" class="fab" title="Home">⌂</button>
+        <div id="navPad" class="navpad">
+          <button id="homeBtn" title="처음 화면">⌂</button>
+          <button data-nav="zin" title="확대 (+)">＋</button>
+          <button data-nav="zout" title="축소 (−)">－</button>
+          <button data-nav="rl" title="왼쪽 회전 (Q)">⟲</button>
+          <button data-nav="rr" title="오른쪽 회전 (E)">⟳</button>
+          <button data-nav="tup" title="세우기 (R)">⤒</button>
+          <button data-nav="tdn" title="눕히기 (F)">⤓</button>
+          <button data-nav="top" title="위에서 보기">2D</button>
+        </div>
+        <div id="navHint" class="navhint"></div>
         <div class="est-note"><span class="est" data-i18n="estimate"></span> <span data-i18n="estimateNote"></span></div>
       </div>
 
@@ -93,6 +103,17 @@
       </aside>
     </main>
   </div>
+  <script>
+    // 배포 직후 옛 페이지가 캐시에서 열려 스크립트를 못 찾으면 한 번 새로고침
+    window.addEventListener('error', function (e) {
+      var t = e.target;
+      if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK') && !sessionStorage.getItem('du_reloaded')) {
+        sessionStorage.setItem('du_reloaded', '1');
+        location.replace(location.pathname + '?r=' + Date.now());
+      }
+    }, true);
+    window.addEventListener('load', function () { setTimeout(function () { sessionStorage.removeItem('du_reloaded'); }, 5000); });
+  </script>
   <script type="module" src="/src/main.js"></script>
 </body>
 </html>

@@ -39,6 +39,7 @@ function applyI18n() {
   $('#langBtn').textContent = getLang() === 'ko' ? 'EN' : '한국어';
   $('#campusName').textContent = nm(CAMPUS.name);
   $('#campusAddr').textContent = nm(CAMPUS.address);
+  $('#navHint').textContent = matchMedia('(pointer: coarse)').matches ? t('navHintTouch') : t('navHintMouse');
   renderExplore();
   renderRouteForm();
   renderTimetable();
@@ -100,6 +101,14 @@ function selectBuilding(id, floor = 0, fromScene = false) {
 $('#selCollege').addEventListener('change', (e) => { state.college = e.target.value; state.building = ''; state.floor = 0; renderExplore(); scene.setFocus(null, null); });
 $('#selBuilding').addEventListener('change', (e) => selectBuilding(e.target.value, 0));
 $('#selFloor').addEventListener('change', (e) => selectBuilding(state.building, +e.target.value));
+// 이동 버튼 (누르고 있으면 계속)
+const NAV = { zin: () => scene.zoom(0.85), zout: () => scene.zoom(1.18), rl: () => scene.rotate(0.08), rr: () => scene.rotate(-0.08), tup: () => scene.tilt(-0.06), tdn: () => scene.tilt(0.06), top: () => scene.topView() };
+$$('[data-nav]').forEach((b) => {
+  let timer;
+  const stop = () => clearInterval(timer);
+  b.addEventListener('pointerdown', (e) => { e.preventDefault(); const f = NAV[b.dataset.nav]; f(); if (b.dataset.nav !== 'top') timer = setInterval(f, 60); });
+  ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, stop));
+});
 $('#homeBtn').addEventListener('click', () => { state.building = ''; state.floor = 0; renderExplore(); scene.clearRoute(); scene.goHome(); });
 
 // ---------- 길찾기 ----------
@@ -242,7 +251,8 @@ async function setView(v) {
   $$('#viewSeg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   $('#three').hidden = v !== '3d';
   $('#map').hidden = v !== 'map';
-  $('#homeBtn').hidden = v !== '3d';
+  $('#navPad').hidden = v !== '3d';
+  $('#navHint').hidden = v !== '3d';
   if (v === 'map') {
     if (!leafletMap) {
       const L = (await import('leaflet')).default;

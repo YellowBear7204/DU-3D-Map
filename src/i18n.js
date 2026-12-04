@@ -24,6 +24,7 @@ const DICT = {
     deviceWeb: '웹', deviceMobile: '모바일', install: '앱 설치',
     mapNote: '실제 지도는 OpenStreetMap 기반입니다.',
     stairs: '계단', elev: 'E/V',
+    navHintMouse: '드래그: 이동 · 오른쪽 드래그: 회전/기울기 · 휠: 확대 · WASD/QE 키', navHintTouch: '한 손가락: 이동 · 두 손가락: 확대/회전',
     area: '바닥 면적', unnamedNote: '지도에 건물 윤곽은 있지만 이름을 아직 확인하지 못했습니다. 이름을 알려주시면 반영합니다.', fieldNote: '운동장·경기장 같은 야외 시설입니다.',
   },
   en: {
@@ -51,6 +52,7 @@ const DICT = {
     deviceWeb: 'Web', deviceMobile: 'Mobile', install: 'Install app',
     mapNote: 'Real map uses OpenStreetMap.',
     stairs: 'Stairs', elev: 'E/V',
+    navHintMouse: 'Drag: move · Right-drag: rotate/tilt · Wheel: zoom · WASD/QE keys', navHintTouch: 'One finger: move · Two fingers: zoom/rotate',
     area: 'Footprint', unnamedNote: 'Footprint is on the map, but the name is not confirmed yet.', fieldNote: 'Outdoor sports facility.',
   },
 };

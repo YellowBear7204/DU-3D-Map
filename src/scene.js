@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import { BUILDINGS, LANDMARKS, GATES, GROUND, GRID, roomsOf } from './data.js';
 import { nm, t } from './i18n.js';
@@ -49,14 +49,23 @@ export class CampusScene {
     this.camera = new THREE.PerspectiveCamera(45, 1, 2, 8000);
     this.home = { pos: new THREE.Vector3(100, 1000, 1050), target: new THREE.Vector3(80, 0, -60) };
     this.camera.position.copy(this.home.pos);
-    const c = (this.controls = new OrbitControls(this.camera, r.domElement));
+    // 지도처럼 조작: 왼쪽 드래그=이동, 오른쪽(또는 Ctrl) 드래그=회전·기울기, 휠=커서 위치로 확대
+    // 터치: 한 손가락=이동, 두 손가락=확대·회전
+    const c = (this.controls = new MapControls(this.camera, r.domElement));
     c.target.copy(this.home.target);
     c.enableDamping = true;
-    c.maxPolarAngle = 1.4;
-    c.minDistance = 30;
-    c.maxDistance = 3000;
+    c.dampingFactor = 0.12;
+    c.maxPolarAngle = 1.45;
+    c.minDistance = 25;
+    c.maxDistance = 3200;
     c.screenSpacePanning = false;
-    c.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN };
+    c.zoomToCursor = true;
+    c.panSpeed = 1.2;
+    c.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
+    c.addEventListener('start', () => (this.anim = null)); // 사용자가 움직이면 자동 카메라 이동 중단
+    c.listenToKeyEvents(window);
+    c.keyPanSpeed = 30;
+    this.bindKeys();
 
     s.add(new THREE.HemisphereLight('#eef6ff', '#6f8f5f', 1.3));
     const sun = new THREE.DirectionalLight('#ffffff', 2.0);
@@ -218,6 +227,57 @@ export class CampusScene {
     });
   }
 
+  // 키보드: 방향키=이동(MapControls 기본), WASD=이동, Q/E=회전, R/F=기울기, +/-=확대·축소
+  bindKeys() {
+    window.addEventListener('keydown', (e) => {
+      if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+      const k = e.key.toLowerCase();
+      const move = { w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] }[k];
+      if (move) this.pan(move[0] * 40, move[1] * 40);
+      else if (k === 'q') this.rotate(0.15);
+      else if (k === 'e') this.rotate(-0.15);
+      else if (k === 'r') this.tilt(-0.12);
+      else if (k === 'f') this.tilt(0.12);
+      else if (k === '+' || k === '=') this.zoom(0.8);
+      else if (k === '-' || k === '_') this.zoom(1.25);
+    });
+  }
+  // 화면 기준 이동(m): dx 오른쪽, dz 아래쪽
+  pan(dx, dz) {
+    this.anim = null;
+    const dist = this.camera.position.distanceTo(this.controls.target);
+    const k = Math.max(0.4, dist / 600);
+    const fwd = new THREE.Vector3().subVectors(this.controls.target, this.camera.position).setY(0).normalize();
+    const right = new THREE.Vector3().crossVectors(fwd, new THREE.Vector3(0, 1, 0)).normalize();
+    const d = right.multiplyScalar(dx * k).add(fwd.multiplyScalar(-dz * k));
+    this.camera.position.add(d); this.controls.target.add(d);
+  }
+  rotate(a) {
+    this.anim = null;
+    const off = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
+    off.applyAxisAngle(new THREE.Vector3(0, 1, 0), a);
+    this.camera.position.copy(this.controls.target).add(off);
+  }
+  tilt(a) {
+    this.anim = null;
+    const off = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
+    const sph = new THREE.Spherical().setFromVector3(off);
+    sph.phi = THREE.MathUtils.clamp(sph.phi + a, 0.05, this.controls.maxPolarAngle);
+    off.setFromSpherical(sph);
+    this.camera.position.copy(this.controls.target).add(off);
+  }
+  zoom(f) {
+    this.anim = null;
+    const off = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
+    const len = THREE.MathUtils.clamp(off.length() * f, this.controls.minDistance, this.controls.maxDistance);
+    this.camera.position.copy(this.controls.target).add(off.setLength(len));
+  }
+  topView() {
+    const t = this.controls.target.clone();
+    const d = Math.max(300, this.camera.position.distanceTo(t));
+    this.anim = { t: 0, fromPos: this.camera.position.clone(), fromTgt: t.clone(), toPos: t.clone().add(new THREE.Vector3(0, d, 0.01)), toTgt: t };
+  }
+
   resize() {
     const w = this.container.clientWidth, h = this.container.clientHeight;
     if (!w || !h) return;
@@ -369,6 +429,9 @@ export class CampusScene {
       this.walker.position.set(p.x, p.y + 3, p.z);
       if (this.pin) this.pin.rotation.y += dt * 2;
     }
+    const tg = this.controls.target;
+    const cx = THREE.MathUtils.clamp(tg.x, -950, 950) - tg.x, cz = THREE.MathUtils.clamp(tg.z, -850, 650) - tg.z;
+    if (cx || cz) { tg.x += cx; tg.z += cz; this.camera.position.x += cx; this.camera.position.z += cz; }
     this.controls.update();
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
