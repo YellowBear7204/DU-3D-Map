@@ -1,0 +1,7 @@
+{
+  "appId": "kr.ac.daegu.du3dmap",
+  "appName": "대구대학교 3D맵",
+  "webDir": "dist",
+  "android": { "backgroundColor": "#0f1b33" },
+  "ios": { "backgroundColor": "#0f1b33" }
+}

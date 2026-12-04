@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f1b33" />
+  <meta name="description" content="대구대학교 경산캠퍼스 3D 지도 · 건물/층 안내, 배리어 프리·우천 경로, 시간표 연동, 라운지 혼잡도" />
+  <link rel="manifest" href="./manifest.webmanifest" />
+  <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="./icons/icon-192.png" />
+  <title>대구대학교 3D맵</title>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <img src="./icons/icon.svg" alt="" width="32" height="32" />
+        <div><b data-i18n="appTitle">대구대학교 3D맵</b><small id="campusName"></small></div>
+      </div>
+      <div class="search">
+        <input id="q" type="search" autocomplete="off" data-i18n-ph="search" />
+        <ul id="results"></ul>
+      </div>
+      <div class="actions">
+        <div class="seg" id="viewSeg"><button data-view="3d" data-i18n="view3d"></button><button data-view="map" data-i18n="viewMap"></button></div>
+        <div class="seg hide-sm" id="deviceSeg"><button data-device="web" data-i18n="deviceWeb"></button><button data-device="mobile" data-i18n="deviceMobile"></button></div>
+        <button id="langBtn" class="ghost">EN</button>
+        <button id="installBtn" class="ghost" hidden data-i18n="install"></button>
+      </div>
+    </header>
+
+    <main>
+      <div id="stage">
+        <div id="three"></div>
+        <div id="map" hidden></div>
+        <button id="homeBtn" class="fab" title="Home">⌂</button>
+        <div class="est-note"><span class="est" data-i18n="estimate"></span> <span data-i18n="estimateNote"></span></div>
+      </div>
+
+      <aside id="panel" class="open">
+        <button id="grab" aria-label="panel"><span></span></button>
+        <nav class="tabs">
+          <button data-tab="explore" data-i18n="tabExplore"></button>
+          <button data-tab="route" data-i18n="tabRoute"></button>
+          <button data-tab="timetable" data-i18n="tabTimetable"></button>
+          <button data-tab="lounge" data-i18n="tabLounge"></button>
+        </nav>
+
+        <section data-pane="explore">
+          <p class="addr"><span id="campusAddr"></span></p>
+          <label><span data-i18n="step1"></span><select id="selCollege"></select></label>
+          <label><span data-i18n="step2"></span><select id="selBuilding"></select></label>
+          <label><span data-i18n="step3"></span><select id="selFloor"></select></label>
+          <div id="buildingCard" class="card" hidden></div>
+        </section>
+
+        <section data-pane="route" hidden>
+          <label><span data-i18n="from"></span><select id="rFrom"></select></label>
+          <div class="two">
+            <label><span data-i18n="to"></span><select id="rTo"></select></label>
+            <label><span data-i18n="toFloor"></span><select id="rFloor"></select></label>
+          </div>
+          <label class="check"><input type="checkbox" id="rBarrier" /> <span data-i18n="optBarrier"></span></label>
+          <label class="check"><input type="checkbox" id="rRain" /> <span data-i18n="optRain"></span></label>
+          <button id="rGo" class="primary" data-i18n="go"></button>
+          <div id="routeResult"></div>
+        </section>
+
+        <section data-pane="timetable" hidden>
+          <h3 data-i18n="ttTitle"></h3>
+          <p class="muted" data-i18n="ttHint"></p>
+          <div class="two">
+            <label><span data-i18n="ttName"></span><input id="ttName" maxlength="40" /></label>
+            <label><span data-i18n="ttDay"></span><select id="ttDay"></select></label>
+          </div>
+          <div class="two">
+            <label><span data-i18n="ttStart"></span><input id="ttStart" type="time" /></label>
+            <label><span data-i18n="ttRoom"></span><input id="ttRoom" maxlength="10" placeholder="7305" /></label>
+          </div>
+          <label><span data-i18n="ttBuilding"></span><select id="ttBuilding"></select></label>
+          <button id="ttAdd" data-i18n="ttAdd"></button>
+          <ul id="ttList" class="list"></ul>
+          <label><span data-i18n="ttFrom"></span><select id="ttFrom"></select></label>
+          <button id="ttNext" class="primary" data-i18n="ttNext"></button>
+          <div id="ttResult"></div>
+        </section>
+
+        <section data-pane="lounge" hidden>
+          <h3 data-i18n="lgTitle"></h3>
+          <p class="muted" data-i18n="lgHint"></p>
+          <ul id="loungeList" class="list lounge"></ul>
+        </section>
+      </aside>
+    </main>
+  </div>
+  <script type="module" src="/src/main.js"></script>
+</body>
+</html>
