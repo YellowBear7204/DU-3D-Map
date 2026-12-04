@@ -6,6 +6,7 @@ import campus from './campus/campus.json';
 import roadview from './campus/roadview.json';
 import boundary from './campus/boundary.json';
 import bridges from './campus/bridges.json';
+import parking from './campus/parking.json';
 import terrain from './campus/terrain.json';
 
 // 캠퍼스 범위: 사용자가 카카오맵에 그린 파란 선 (x=동, z=남, m)
@@ -145,6 +146,8 @@ export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])
 // 이름 있는 건물 → 핀 표시된 미확인 건물 → 나머지 순으로 정렬
 BUILDINGS.sort((a, b) => (b.named - a.named) || a.ko.localeCompare(b.ko, 'ko', { numeric: true }));
 
+// 주차장: 카카오맵 최대 확대 지도의 P 아이콘 자리와 이름
+export const PARKING = parking.lots.filter((l) => inCampus(l.p[0], l.p[1])).map((l) => ({ ko: l.name, en: l.name.replace('주차장', 'Parking '), kind: 'p', x: l.p[0], z: l.p[1] }));
 export const LANDMARKS = campus.landmarks.filter((l) => l.kind !== 'g' && inCampus(l.p[0], l.p[1])).map((l) => ({ ko: l.name, en: EN[l.name] ?? l.name, kind: l.kind, x: l.p[0], z: l.p[1] }));
 export const GATES = campus.gates.map((g, i) => ({ id: 'gate' + i, ko: g.name + (i === 0 ? '' : '(추정)'), en: EN[g.name] ?? g.name, x: g.p[0], z: g.p[1] })).filter((g) => nearCampus(g.x, g.z, 40));
 

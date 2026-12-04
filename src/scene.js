@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { BUILDINGS, LANDMARKS, GATES, GROUND, GRID, roomsOf, BRIDGES, heightAt, TERRAIN, inCampus } from './data.js';
+import { BUILDINGS, LANDMARKS, PARKING, GATES, GROUND, GRID, roomsOf, BRIDGES, heightAt, TERRAIN, inCampus } from './data.js';
 import { nm, t } from './i18n.js';
 
 const FLOOR_H = 3.8;
@@ -96,7 +96,7 @@ export class CampusScene {
     base.rotation.x = -Math.PI / 2;
     base.position.y = -0.2;
     this.scene.add(base);
-    const tex = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'campus/ground.jpg');
+    const tex = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'campus/ground.jpg?v=l1-20261204');
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
     // 지형: 5m 격자 삼각형 중 파란 선(캠퍼스 범위) 안에 있는 것만 그림. 선 자체는 그리지 않음
@@ -293,6 +293,7 @@ export class CampusScene {
       this.extraLabels.push(o);
     };
     LANDMARKS.forEach((l) => add(l, 'landmark' + (l.kind === 'f' ? ' field' : ''), 4));
+    PARKING.forEach((l) => add(l, 'parking', 2));
     GATES.forEach((g) => add(g, 'gate', 14));
     this.refreshLabels();
   }
@@ -549,6 +550,12 @@ export class CampusScene {
 
   tick() {
     const dt = Math.min(this.clock.getDelta(), 0.1);
+    // 주차장 이름표는 가까이 볼 때만 (멀리서는 너무 많아 다른 이름을 가림)
+    const near = this.camera.position.distanceTo(this.controls.target) < 650;
+    if (near !== this.parkShown) {
+      this.parkShown = near;
+      for (const l of this.extraLabels || []) if (l.userData.item.kind === 'p') l.visible = near;
+    }
     if (this.anim) {
       const a = this.anim;
       a.t = Math.min(1, a.t + dt / 0.9);
