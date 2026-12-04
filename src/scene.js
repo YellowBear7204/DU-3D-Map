@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { BUILDINGS, LANDMARKS, GATES, GROUND, GRID, roomsOf } from './data.js';
+import { BUILDINGS, LANDMARKS, GATES, GROUND, GRID, roomsOf, BRIDGES } from './data.js';
 import { nm, t } from './i18n.js';
 
 const FLOOR_H = 3.8;
@@ -157,6 +157,39 @@ export class CampusScene {
       this.buildings.set(b.id, { b, group, floors, label });
     }
     this.refreshLabels();
+    this.buildBridges();
+  }
+
+  // 공학관 구름다리: 두 끝점 사이 상자(유리 벽 + 지붕) + 기둥
+  buildBridges() {
+    const glass = new THREE.MeshStandardMaterial({ color: '#9cc7e6', transparent: true, opacity: 0.85, roughness: 0.3, metalness: 0.2 });
+    const roof = new THREE.MeshStandardMaterial({ color: '#7d8894', roughness: 0.7 });
+    const pillarMat = new THREE.MeshStandardMaterial({ color: '#b9bec4' });
+    for (const br of BRIDGES) {
+      const [ax, az] = br.a, [bx, bz] = br.b;
+      const len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
+      const y0 = (br.floor - 1) * FLOOR_H, h = FLOOR_H - 0.6;
+      const g = new THREE.Group();
+      g.position.set((ax + bx) / 2, 0, (az + bz) / 2);
+      g.rotation.y = ang;
+      const body = new THREE.Mesh(new THREE.BoxGeometry(br.w, h, len), glass);
+      body.position.y = y0 + h / 2;
+      const top = new THREE.Mesh(new THREE.BoxGeometry(br.w + 0.6, 0.4, len), roof);
+      top.position.y = y0 + h + 0.2;
+      const floor = new THREE.Mesh(new THREE.BoxGeometry(br.w + 0.2, 0.5, len), roof);
+      floor.position.y = y0 - 0.25;
+      g.add(body, top, floor);
+      const n = Math.max(1, Math.round(len / 14));
+      for (let i = 1; i <= n; i++) {
+        const t = i / (n + 1) - 0.5;
+        const p = new THREE.Mesh(new THREE.BoxGeometry(0.7, y0 - 0.5, 0.7), pillarMat);
+        p.position.set(0, (y0 - 0.5) / 2, t * len);
+        g.add(p);
+      }
+      g.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
+      g.userData.bridge = br;
+      this.scene.add(g);
+    }
   }
 
   buildTrees() {

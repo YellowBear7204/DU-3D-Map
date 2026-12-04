@@ -5,6 +5,7 @@
 import campus from './campus/campus.json';
 import roadview from './campus/roadview.json';
 import boundary from './campus/boundary.json';
+import bridges from './campus/bridges.json';
 
 // 캠퍼스 범위: 사용자가 카카오맵에 그린 파란 선 (x=동, z=남, m)
 // 캠퍼스 범위(사용자가 그린 파란 선): GPS가 캠퍼스 안인지 판단하는 데만 씀
@@ -147,3 +148,6 @@ export function roomsOf(b, floor) {
   const n = Math.min(14, Math.max(4, Math.round(L / 9)));
   return Array.from({ length: n }, (_, i) => `${floor}${String(i + 1).padStart(2, '0')}`);
 }
+
+// 공학관 구름다리 (카카오맵 스카이뷰·지도뷰 기준)
+export const BRIDGES = bridges.bridges;
