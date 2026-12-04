@@ -7,6 +7,7 @@ import roadview from './campus/roadview.json';
 import boundary from './campus/boundary.json';
 import bridges from './campus/bridges.json';
 import parking from './campus/parking.json';
+import plans from './campus/plans.json';
 import terrain from './campus/terrain.json';
 
 // 캠퍼스 범위: 사용자가 카카오맵에 그린 파란 선 (x=동, z=남, m)
@@ -170,7 +171,19 @@ export const GRID = (() => {
 })();
 
 // 강의실 번호(예시): 층 + 2자리. 예) 3층 → 301, 302 ...
+// 층별 안내도가 있는 건물(plans.json): 실제 방 배치
+export function planOf(b, floor) {
+  const P = (b.names || []).map((n) => plans[n]).find(Boolean);
+  return P ? P.floors[String(floor)] || null : null;
+}
+// 강의실 번호 → 층 (안내도 건물은 목록에서 찾음, 아니면 '301' → 3층)
+export function floorOfRoom(b, num) {
+  for (let f = 1; f <= b.floors; f++) if (roomsOf(b, f).some((r) => r.toLowerCase() === num.toLowerCase())) return f;
+  return 0;
+}
 export function roomsOf(b, floor) {
+  const plan = planOf(b, floor);
+  if (plan) return [...plan.top, ...plan.bottom].map((r) => r[1]).filter(Boolean);
   const L = Math.max(b.rect.w, b.rect.d);
   const n = Math.min(14, Math.max(4, Math.round(L / 9)));
   return Array.from({ length: n }, (_, i) => `${floor}${String(i + 1).padStart(2, '0')}`);

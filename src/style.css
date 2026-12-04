@@ -119,6 +119,8 @@ body.force-mobile .est-note { bottom: 104px; right: 12px; }
 
 .label.landmark { font-size: 11px; color: #1e3a8a; font-weight: 700; text-shadow: 0 0 3px #fff, 0 0 3px #fff; pointer-events: none; }
 .label.building.hidden-overlap { visibility: hidden; }
+.label.room.plan { max-width: 78px; white-space: normal; text-align: center; line-height: 1.15; font-size: 9px; }
+.label.room.prof { background: #f5f3ff; color: #5b21b6; }
 .label.parking { font-size: 10px; color: #1e40af; font-weight: 700; text-shadow: 0 0 3px #fff, 0 0 3px #fff; pointer-events: none; white-space: nowrap; }
 .label.parking::before { content: 'P'; display: inline-block; width: 13px; height: 13px; line-height: 13px; margin-right: 3px; border-radius: 50%; background: #3b6fd6; color: #fff; text-align: center; font-size: 9px; text-shadow: none; }
 .label.landmark.field { color: #166534; font-weight: 600; font-size: 10px; }

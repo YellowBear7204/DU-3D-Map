@@ -1,5 +1,5 @@
 import './style.css';
-import { CAMPUS, COLLEGES, BUILDINGS, GATES, ME, toLocal, inCampus, distToBoundary, roomsOf } from './data.js';
+import { CAMPUS, COLLEGES, BUILDINGS, GATES, ME, toLocal, inCampus, distToBoundary, roomsOf, floorOfRoom } from './data.js';
 import { t, nm, getLang, setLang } from './i18n.js';
 import { findRoute, placeOf } from './route.js';
 import { CampusScene } from './scene.js';
@@ -238,7 +238,7 @@ $('#ttNext').addEventListener('click', () => {
   const out = $('#ttResult');
   if (!next) { out.innerHTML = `<p class="muted">${t('ttNone')}</p>`; return; }
   const b = byId(next.building);
-  const floorMatch = /^\d{3,4}$/.test(next.room || '') ? parseInt(next.room.slice(0, -2), 10) : 1;
+  const floorMatch = (next.room && floorOfRoom(b, next.room.replace(/호$/, ''))) || (/^\d{3,4}$/.test(next.room || '') ? parseInt(next.room.slice(0, -2), 10) : 1);
   Object.assign(routeState, { from: $('#ttFrom').value, to: b.id, floor: floorMatch >= 1 && floorMatch <= b.floors ? floorMatch : 1 });
   store.set('du_route2', routeState);
   renderRouteForm();
@@ -274,14 +274,14 @@ function search(q) {
   if (!q) return [];
   const res = [];
   // '공학5관 301' 처럼 건물명 + 강의실 번호도 지원
-  const m = q.match(/^(.*?)\s*(\d{3,4})$/);
+  const m = q.match(/^(.*?)\s*(\d{3,4}[a-z]?)호?$/);
   const nameQ = (m ? m[1] : q).replace(/\s/g, '');
   for (const b of NAMED) {
     const hit = !nameQ || b.ko.replace(/\s/g, '').toLowerCase().includes(nameQ) || b.en.replace(/\s/g, '').toLowerCase().includes(nameQ);
     if (!hit) continue;
     if (m && nameQ) {
-      const floor = parseInt(m[2].slice(0, -2), 10);
-      if (floor >= 1 && floor <= b.floors && roomsOf(b, floor).includes(m[2])) res.push({ b, floor, label: `${nm(b)} ${m[2]} · ${floor}${t('floorUnit')}` });
+      const floor = floorOfRoom(b, m[2]);
+      if (floor) res.push({ b, floor, label: `${nm(b)} ${m[2]} · ${floor}${t('floorUnit')}` });
     } else if (!m) res.push({ b, floor: 0, label: nm(b) });
   }
   return res.slice(0, 8);

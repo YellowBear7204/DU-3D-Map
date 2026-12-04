@@ -1,7 +1,9 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { BUILDINGS, LANDMARKS, PARKING, GATES, GROUND, GRID, roomsOf, BRIDGES, heightAt, TERRAIN, inCampus } from './data.js';
+import plansJson from './campus/plans.json';
+const PLANS_META = (n) => plansJson[n];
+import { BUILDINGS, LANDMARKS, PARKING, GATES, GROUND, GRID, roomsOf, planOf, BRIDGES, heightAt, TERRAIN, inCampus } from './data.js';
 import { nm, t } from './i18n.js';
 
 const FLOOR_H = 3.8;
@@ -467,6 +469,8 @@ export class CampusScene {
     put(new THREE.Mesh(new THREE.BoxGeometry(L, 0.4, Sd), new THREE.MeshStandardMaterial({ color: '#f8fafc' })), 0, 0, 0.2);
     const corrW = Math.min(4, Sd * 0.3);
     put(new THREE.Mesh(new THREE.BoxGeometry(L - 2, 0.1, corrW), new THREE.MeshStandardMaterial({ color: '#e2e8f0' })), 0, 0, 0.45);
+    const plan = planOf(b, floor);
+    if (plan) { this.buildRealPlan(b, floor, plan, { put, tag, L, Sd, corrW }); return; }
     const rooms = roomsOf(b, floor);
     const core = Math.min(7, L * 0.12);
     const usable = L - core * 2 - 2;
@@ -490,6 +494,33 @@ export class CampusScene {
     const coreBox = (l, color, text) => tag(put(new THREE.Mesh(new THREE.BoxGeometry(core - 1, 3, Sd - 2), new THREE.MeshStandardMaterial({ color })), l, 0, 1.9), text, 'core', 3);
     coreBox(-L / 2 + core / 2 + 1, '#94a3b8', `🪜 ${t('stairs')}`);
     if (b.elevator) coreBox(L / 2 - core / 2 - 1, '#60a5fa', `🛗 ${t('elev')}`);
+  }
+
+  // 층별 안내도(plans.json)대로 방 배치: 안내도 가로 위치를 건물 긴 방향에, 위쪽 줄/엘리베이터 쪽 줄을 복도 양옆에
+  buildRealPlan(b, floor, plan, { put, tag, L, Sd, corrW }) {
+    const P = (b.names || []).map((n) => PLANS_META(n)).find(Boolean);
+    const X0 = P ? P.x0 : 175, X1 = P ? P.x1 : 1355;
+    const sx = (x) => ((x - X0) / (X1 - X0) - 0.5) * (L - 1);
+    const depth = Math.max(2, (Sd - corrW) / 2 - 0.6);
+    const mats = {
+      room: new THREE.MeshStandardMaterial({ color: '#cbd5e1' }),
+      lab: new THREE.MeshStandardMaterial({ color: '#bfdbfe' }),
+      prof: new THREE.MeshStandardMaterial({ color: '#e9d5ff' }),
+      elev: new THREE.MeshStandardMaterial({ color: '#60a5fa' }),
+      big: new THREE.MeshStandardMaterial({ color: '#fdba74' }),
+    };
+    for (const [rows, side] of [[plan.top, -1], [plan.bottom, 1]]) {
+      for (const [name, num, a, z, kind] of rows) {
+        const len = Math.max(1, sx(z) - sx(a) - 0.5);
+        const span = kind === 'span';
+        const d = span ? Sd - 1 : depth;
+        const mat = kind === 'elev' ? mats.elev : span ? mats.big : /교수$/.test(name) ? mats.prof : num ? mats.lab : mats.room;
+        const m = put(new THREE.Mesh(new THREE.BoxGeometry(len, 2.6, d), mat), (sx(a) + sx(z)) / 2, span ? 0 : side * (corrW / 2 + depth / 2 + 0.3), 1.7);
+        m.castShadow = true;
+        const text = kind === 'elev' ? `🛗 ${t('elev')}` : num ? `${num}호 ${name}` : name;
+        tag(m, text, 'plan ' + (kind === 'elev' ? 'core' : /교수$/.test(name) ? 'prof' : span ? 'lounge' : ''), 2.5);
+      }
+    }
   }
 
   showRoute(route, floor = 1) {
