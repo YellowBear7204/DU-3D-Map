@@ -3,6 +3,7 @@
 // tools/kakao/build_kakao.py 로 변환한 것입니다 (src/campus/campus.json). 좌표 단위는 m (x: 동쪽, z: 남쪽).
 // ⚠️ 추정 값: 층수, 엘리베이터 유무, 강의실 번호. 이름 없는 건물은 '이름 확인 필요'로 표시됩니다.
 import campus from './campus/campus.json';
+import roadview from './campus/roadview.json';
 export const CAMPUS = {
   name: { ko: '대구대학교 경산캠퍼스', en: 'Daegu University Gyeongsan Campus' },
   address: { ko: '경상북도 경산시 대구대로 201', en: '201 Daegudae-ro, Gyeongsan-si, Gyeongsangbuk-do' },
@@ -62,6 +63,10 @@ export const BUILDINGS = campus.buildings.map((b) => {
   const all = b.name ? [b.name, ...b.aliases].sort((x, y) => isHall(y) - isHall(x)) : [];
   const college = all.length ? (RULES.find(([k]) => all[0].includes(k))?.[1] ?? 'main') : 'unknown';
   const ko = all.length ? all.join(' · ') : `미확인 건물 ${++unnamed}`;
+  // 카카오 로드뷰로 확인한 층수가 있으면 그것을 씀 (붙은 건물은 가장 높은 값)
+  const seen = all.map((n) => roadview.floors[n]).filter(Boolean);
+  const floors = seen.length ? Math.max(...seen) : b.floors;
+  const shape = all.map((n) => roadview.shape[n]).find(Boolean);
   return {
     id: b.id,
     ko,
@@ -72,13 +77,16 @@ export const BUILDINGS = campus.buildings.map((b) => {
     field: false,
     college,
     color: COLORS[college],
-    floors: b.floors,
+    floors,
+    floorsChecked: seen.length > 0,
+    podium: shape?.podium ?? floors, // 이 층까지는 전체 윤곽, 위는 탑 모양
+    towerScale: shape?.towerScale ?? 1,
     poly: b.poly,
     x: b.c[0],
     z: b.c[1],
     rect: b.rect,
     area: b.area,
-    elevator: b.floors >= 4, // 추정
+    elevator: floors >= 4, // 추정
     lounge: 1, // 추정
   };
 });

@@ -123,8 +123,12 @@ export class CampusScene {
         group.add(m);
         floors.push({ mesh: m, baseY: 0, targetY: 0, opacity: 1, targetOpacity: 1 });
       }
+      // 성산홀처럼 저층부 위에 탑이 올라간 건물: 윗층은 윤곽을 중심 쪽으로 줄임
+      const towerShape = b.podium < b.floors
+        ? new THREE.Shape(b.poly.map(([x, z]) => new THREE.Vector2(b.x + (x - b.x) * b.towerScale, -(b.z + (z - b.z) * b.towerScale))))
+        : shape;
       for (let i = 0; i < b.floors; i++) {
-        const geo = new THREE.ExtrudeGeometry(shape, { depth: FLOOR_H - 0.25, bevelEnabled: false });
+        const geo = new THREE.ExtrudeGeometry(i < b.podium ? shape : towerShape, { depth: FLOOR_H - 0.25, bevelEnabled: false });
         geo.rotateX(-Math.PI / 2);
         const isTop = i === b.floors - 1;
         const mats = [

@@ -73,14 +73,14 @@ function renderExplore() {
   if (!b.named || b.field) {
     card.innerHTML = `<h3>${esc(nm(b))}</h3><p class="muted">${esc(nm(college))}</p>
       <p class="muted">${b.field ? t('fieldNote') : t('unnamedNote')}</p>
-      <dl><dt>${t('area')}</dt><dd>${Math.round(b.area || 0).toLocaleString()} m²</dd>${b.field ? '' : `<dt>${t('floors')}</dt><dd>${b.floors}${t('floorUnit')} <span class="est">${t('estimate')}</span></dd>`}</dl>`;
+      <dl><dt>${t('area')}</dt><dd>${Math.round(b.area || 0).toLocaleString()} m²</dd>${b.field ? '' : `<dt>${t('floors')}</dt><dd>${b.floors}${t('floorUnit')} <span class="est">${t(b.floorsChecked ? 'rvChecked' : 'estimate')}</span></dd>`}</dl>`;
     return;
   }
   card.innerHTML = `
     <h3>${esc(nm(b))} <span class="est">${t('estimate')}</span></h3>
     <p class="muted">${esc(nm(college))}</p>
     <dl>
-      <dt>${t('floors')}</dt><dd>${b.floors}${t('floorUnit')} <span class="est">${t('estimate')}</span></dd>
+      <dt>${t('floors')}</dt><dd>${b.floors}${t('floorUnit')} <span class="est">${t(b.floorsChecked ? 'rvChecked' : 'estimate')}</span></dd>
       <dt>${t('elevator')}</dt><dd>${b.elevator ? t('yes') : t('no')} <span class="est">${t('estimate')}</span></dd>
       <dt>${t('area')}</dt><dd>${Math.round(b.area || 0).toLocaleString()} m²</dd>
     </dl>
