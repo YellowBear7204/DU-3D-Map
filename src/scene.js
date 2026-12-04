@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
-import { BUILDINGS, LANDMARKS, GATES, GROUND, GRID, roomsOf, BRIDGES } from './data.js';
+import { BUILDINGS, LANDMARKS, GATES, GROUND, GRID, roomsOf, BRIDGES, heightAt, TERRAIN } from './data.js';
 import { nm, t } from './i18n.js';
 
 const FLOOR_H = 3.8;
@@ -99,7 +99,12 @@ export class CampusScene {
     const tex = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'campus/ground.jpg');
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
-    const g = new THREE.Mesh(new THREE.PlaneGeometry(GROUND.w, GROUND.h), new THREE.MeshStandardMaterial({ map: tex }));
+    // 지형: 평면을 잘게 나눠 꼭짓점마다 높이(heightAt)를 줌. 회전 후 로컬 z가 위쪽(y)
+    const geo = new THREE.PlaneGeometry(GROUND.w, GROUND.h, Math.round(GROUND.w / 8), Math.round(GROUND.h / 8));
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setZ(i, heightAt(GROUND.cx + pos.getX(i), GROUND.cz - pos.getY(i)));
+    geo.computeVertexNormals();
+    const g = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tex }));
     g.rotation.x = -Math.PI / 2;
     g.position.set(GROUND.cx, 0, GROUND.cz);
     g.receiveShadow = true;
@@ -153,6 +158,7 @@ export class CampusScene {
         label.position.set(b.x, b.floors * FLOOR_H + 8, b.z);
         group.add(label);
       }
+      group.position.y = b.base; // 지형 위에 올림
       this.scene.add(group);
       this.buildings.set(b.id, { b, group, floors, label });
     }
@@ -160,35 +166,61 @@ export class CampusScene {
     this.buildBridges();
   }
 
-  // 공학관 구름다리: 두 끝점 사이 상자(유리 벽 + 지붕) + 기둥
+  // 공학관 구름다리: 중심선이 두 건물 벽과 만나는 곳을 찾아 벽에 붙이고, 층 높이 차이는 경사로 이음
   buildBridges() {
     const glass = new THREE.MeshStandardMaterial({ color: '#9cc7e6', transparent: true, opacity: 0.85, roughness: 0.3, metalness: 0.2 });
     const roof = new THREE.MeshStandardMaterial({ color: '#7d8894', roughness: 0.7 });
     const pillarMat = new THREE.MeshStandardMaterial({ color: '#b9bec4' });
-    for (const br of BRIDGES) {
-      const [ax, az] = br.a, [bx, bz] = br.b;
-      const len = Math.hypot(bx - ax, bz - az), ang = Math.atan2(bx - ax, bz - az);
-      const y0 = (br.floor - 1) * FLOOR_H, h = FLOOR_H - 0.6;
-      const g = new THREE.Group();
-      g.position.set((ax + bx) / 2, 0, (az + bz) / 2);
-      g.rotation.y = ang;
-      const body = new THREE.Mesh(new THREE.BoxGeometry(br.w, h, len), glass);
-      body.position.y = y0 + h / 2;
-      const top = new THREE.Mesh(new THREE.BoxGeometry(br.w + 0.6, 0.4, len), roof);
-      top.position.y = y0 + h + 0.2;
-      const floor = new THREE.Mesh(new THREE.BoxGeometry(br.w + 0.2, 0.5, len), roof);
-      floor.position.y = y0 - 0.25;
-      g.add(body, top, floor);
-      const n = Math.max(1, Math.round(len / 14));
-      for (let i = 1; i <= n; i++) {
-        const t = i / (n + 1) - 0.5;
-        const p = new THREE.Mesh(new THREE.BoxGeometry(0.7, y0 - 0.5, 0.7), pillarMat);
-        p.position.set(0, (y0 - 0.5) / 2, t * len);
-        g.add(p);
+    const find = (names) => BUILDINGS.filter((b) => names.some((n) => b.names.includes(n)));
+    // 점 o에서 방향 d로 쏜 반직선이 건물 윤곽과 처음 만나는 거리
+    const hit = (o, d, bs) => {
+      let best = null;
+      for (const b of bs) {
+        const P = b.poly;
+        for (let i = 0; i < P.length; i++) {
+          const [x1, z1] = P[i], [x2, z2] = P[(i + 1) % P.length];
+          const ex = x2 - x1, ez = z2 - z1, den = d.x * ez - d.y * ex;
+          if (Math.abs(den) < 1e-9) continue;
+          const t = ((x1 - o.x) * ez - (z1 - o.y) * ex) / den, u = ((x1 - o.x) * d.y - (z1 - o.y) * d.x) / den;
+          if (t > 0 && u >= 0 && u <= 1 && (!best || t < best.t)) best = { t, b };
+        }
       }
-      g.traverse((o) => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; } });
-      g.userData.bridge = br;
+      return best;
+    };
+    for (const br of BRIDGES) {
+      const A = new THREE.Vector2(...br.a), B = new THREE.Vector2(...br.b);
+      const mid = A.clone().add(B).multiplyScalar(0.5);
+      const dA = A.clone().sub(mid).normalize(), dB = B.clone().sub(mid).normalize();
+      const hA = hit(mid, dA, find(br.from)), hB = hit(mid, dB, find(br.to));
+      if (!hA || !hB) { console.warn('구름다리 벽을 못 찾음', br.name); continue; }
+      const inset = 0.8; // 벽 안쪽으로 살짝 넣어 틈이 안 보이게
+      const pA = mid.clone().addScaledVector(dA, hA.t + inset), pB = mid.clone().addScaledVector(dB, hB.t + inset);
+      const yA = hA.b.base + (br.fromFloor - 1) * FLOOR_H, yB = hB.b.base + (br.toFloor - 1) * FLOOR_H;
+      const a3 = new THREE.Vector3(pA.x, yA, pA.y), b3 = new THREE.Vector3(pB.x, yB, pB.y);
+      const len = a3.distanceTo(b3), h = FLOOR_H - 0.6;
+      const g = new THREE.Group();
+      g.position.copy(a3).add(b3).multiplyScalar(0.5);
+      g.lookAt(b3); // 로컬 z가 다리 방향 (경사 포함)
+      const body = new THREE.Mesh(new THREE.BoxGeometry(br.w, h, len), glass);
+      body.position.y = h / 2;
+      const top = new THREE.Mesh(new THREE.BoxGeometry(br.w + 0.6, 0.4, len), roof);
+      top.position.y = h + 0.2;
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(br.w + 0.2, 0.5, len), roof);
+      deck.position.y = -0.25;
+      g.add(body, top, deck);
       this.scene.add(g);
+      // 기둥: 땅에서 다리 바닥까지
+      const n = Math.max(1, Math.round(pA.distanceTo(pB) / 14));
+      for (let i = 1; i <= n; i++) {
+        const p = a3.clone().lerp(b3, i / (n + 1));
+        const gy = heightAt(p.x, p.z), top_ = p.y - 0.5;
+        if (top_ - gy < 1) continue;
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.7, top_ - gy, 0.7), pillarMat);
+        pillar.position.set(p.x, (gy + top_) / 2, p.z);
+        this.scene.add(pillar);
+      }
+      g.traverse((o) => { if (o.isMesh) o.castShadow = o.receiveShadow = true; });
+      console.info('구름다리', br.name, '길이', pA.distanceTo(pB).toFixed(1), 'm, 높이차', (yB - yA).toFixed(1), 'm');
     }
   }
 
@@ -207,8 +239,9 @@ export class CampusScene {
     const leaves = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(4.5, 0), new THREE.MeshStandardMaterial({ color: '#4d8b3c', flatShading: true }), spots.length);
     const m = new THREE.Matrix4();
     spots.forEach(([x, z, s], i) => {
-      m.makeScale(s, s, s).setPosition(x, 2 * s, z); trunks.setMatrixAt(i, m);
-      m.makeScale(s, s * 1.1, s).setPosition(x, 6.5 * s, z); leaves.setMatrixAt(i, m);
+      const h = heightAt(x, z);
+      m.makeScale(s, s, s).setPosition(x, h + 2 * s, z); trunks.setMatrixAt(i, m);
+      m.makeScale(s, s * 1.1, s).setPosition(x, h + 6.5 * s, z); leaves.setMatrixAt(i, m);
     });
     leaves.castShadow = true;
     this.scene.add(trunks, leaves);
@@ -220,7 +253,7 @@ export class CampusScene {
       const el = document.createElement('div');
       el.className = 'label ' + cls;
       const o = new CSS2DObject(el);
-      o.position.set(item.x, y, item.z);
+      o.position.set(item.x, heightAt(item.x, item.z) + y, item.z);
       o.userData.item = item;
       this.scene.add(o);
       this.extraLabels.push(o);
@@ -366,14 +399,14 @@ export class CampusScene {
     if (move) {
       const y = floor ? (floor - 1) * FLOOR_H : (b.floors * FLOOR_H) / 2;
       const size = Math.max(b.rect.w, b.rect.d);
-      this.flyTo(new THREE.Vector3(b.x, y, b.z), size * (floor ? 1.5 : 2.2) + 50);
+      this.flyTo(new THREE.Vector3(b.x, b.base + y, b.z), size * (floor ? 1.5 : 2.2) + 50);
     }
   }
 
   // 건물의 최소 외접 사각형(rect)을 기준으로 층 평면 생성 (강의실 배치는 예시)
   buildPlan(b, floor) {
     const root = new THREE.Group();
-    root.position.set(b.rect.c[0], (floor - 1) * FLOOR_H, b.rect.c[1]);
+    root.position.set(b.rect.c[0], b.base + (floor - 1) * FLOOR_H, b.rect.c[1]);
     root.rotation.y = -THREE.MathUtils.degToRad(b.rect.a);
     this.planGroup.add(root);
     const along = b.rect.w >= b.rect.d;
@@ -417,18 +450,18 @@ export class CampusScene {
 
   showRoute(route, floor = 1) {
     this.clearRoute();
-    const pts = route.pts.map(([x, z]) => new THREE.Vector3(x, 1.5, z));
+    const pts = route.pts.map(([x, z]) => new THREE.Vector3(x, heightAt(x, z) + 1.5, z));
     const last = pts[pts.length - 1];
     const path = new THREE.CurvePath();
     for (let i = 0; i < pts.length - 1; i++) if (pts[i].distanceTo(pts[i + 1]) > 0.01) path.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
-    if (floor > 1) path.add(new THREE.LineCurve3(last, last.clone().setY((floor - 1) * FLOOR_H + 1.5)));
+    if (floor > 1) path.add(new THREE.LineCurve3(last, last.clone().setY((route.to.base ?? last.y - 1.5) + (floor - 1) * FLOOR_H + 1.5)));
     const tube = new THREE.Mesh(new THREE.TubeGeometry(path, Math.max(60, pts.length * 6), 2.2, 8, false), new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#7f1d1d' }));
     this.routeGroup.add(tube);
     const start = new THREE.Mesh(new THREE.SphereGeometry(6, 20, 16), new THREE.MeshStandardMaterial({ color: '#22c55e', emissive: '#14532d' }));
-    start.position.copy(pts[0]).setY(6);
+    start.position.copy(pts[0]).setY(pts[0].y + 4.5);
     const pin = new THREE.Mesh(new THREE.ConeGeometry(6, 14, 20), new THREE.MeshStandardMaterial({ color: '#dc2626', emissive: '#450a0a' }));
     pin.rotation.x = Math.PI;
-    pin.position.set(last.x, (route.to.floors || 1) * FLOOR_H + 14, last.z);
+    pin.position.set(last.x, (route.to.base ?? last.y) + (route.to.floors || 1) * FLOOR_H + 14, last.z);
     this.walker = new THREE.Mesh(new THREE.SphereGeometry(3.5, 16, 12), new THREE.MeshStandardMaterial({ color: '#fde047', emissive: '#a16207' }));
     this.routeGroup.add(start, pin, this.walker);
     this.pin = pin;
@@ -467,7 +500,7 @@ export class CampusScene {
     m.g.visible = !!p;
     m.label.visible = !!p;
     if (!p) return;
-    m.g.position.set(p.x, 0, p.z);
+    m.g.position.set(p.x, heightAt(p.x, p.z), p.z);
     const r = Math.max(4, Math.min(p.acc || 10, 150));
     m.acc.scale.setScalar(r);
     m.arrow.visible = Number.isFinite(p.heading);
@@ -475,7 +508,7 @@ export class CampusScene {
   }
   setMyLabel(text) { this.meText = text; if (this.me) this.me.label.element.textContent = text; }
   flyToXZ(x, z, dist = 420) {
-    const tgt = new THREE.Vector3(x, 0, z);
+    const tgt = new THREE.Vector3(x, heightAt(x, z), z);
     const off = new THREE.Vector3().subVectors(this.camera.position, this.controls.target).setLength(dist);
     this.anim = { t: 0, fromPos: this.camera.position.clone(), fromTgt: this.controls.target.clone(), toPos: tgt.clone().add(off), toTgt: tgt };
   }

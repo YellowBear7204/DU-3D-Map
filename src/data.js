@@ -6,6 +6,7 @@ import campus from './campus/campus.json';
 import roadview from './campus/roadview.json';
 import boundary from './campus/boundary.json';
 import bridges from './campus/bridges.json';
+import terrain from './campus/terrain.json';
 
 // 캠퍼스 범위: 사용자가 카카오맵에 그린 파란 선 (x=동, z=남, m)
 // 캠퍼스 범위(사용자가 그린 파란 선): GPS가 캠퍼스 안인지 판단하는 데만 씀
@@ -87,6 +88,22 @@ const EN = {
 };
 const COLORS = { agri: '#a3a35a', main: '#2f6fd6', eng: '#f59e0b', design: '#d946ef', hum: '#10b981', soc: '#14b8a6', biz: '#06b6d4', edu: '#ec4899', reh: '#e11d48', sci: '#84cc16', dorm: '#94a3b8', sport: '#64748b', unknown: '#a8b3c4' };
 
+// 지형 높이 (공개 고도 자료 10m 격자, 쌍선형 보간). 반환값은 캠퍼스 최저점 기준 m
+const TER = (() => {
+  const bytes = Uint8Array.from(atob(terrain.data), (c) => c.charCodeAt(0));
+  return { ...terrain, h16: new Uint16Array(bytes.buffer) };
+})();
+export function heightAt(x, z) {
+  const T = TER;
+  const fx = Math.min(Math.max((x - T.x0) / T.cell, 0), T.w - 1.001), fz = Math.min(Math.max((z - T.z0) / T.cell, 0), T.h - 1.001);
+  const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
+  const at = (a, b) => T.h16[b * T.w + a] * T.scale;
+  return (at(i, j) * (1 - u) + at(i + 1, j) * u) * (1 - v) + (at(i, j + 1) * (1 - u) + at(i + 1, j + 1) * u) * v;
+}
+export const TERRAIN = { w: TER.w, h: TER.h, cell: TER.cell, x0: TER.x0, z0: TER.z0 };
+// 건물 바닥 높이: 윤곽 위 가장 낮은 지점 (비탈에선 높은 쪽이 땅에 묻힘)
+const baseOf = (b) => Math.min(heightAt(b.c[0], b.c[1]), ...b.poly.map(([x, z]) => heightAt(x, z)));
+
 let unnamed = 0;
 const isHall = (n) => /관$|관\)$/.test(n);
 export const BUILDINGS = campus.buildings.map((b) => {
@@ -119,6 +136,7 @@ export const BUILDINGS = campus.buildings.map((b) => {
     z: b.c[1],
     rect: b.rect,
     area: b.area,
+    base: baseOf(b),
     elevator: floors >= 4, // 추정
     lounge: 1, // 추정
   };
