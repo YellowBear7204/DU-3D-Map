@@ -49,13 +49,13 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: android-actions/setup-android@v3
       - run: npm ci
       - run: npm run build
       - run: npx cap sync android
-      - name: Gradle 빌드 (디버그 APK)
+      - name: Gradle 빌드 (디버그 APK, 러너에 설치된 Android SDK 사용)
         working-directory: android
         run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon
       - name: APK 이름 정리
