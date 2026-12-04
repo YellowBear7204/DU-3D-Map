@@ -65,7 +65,7 @@ $('#grab').addEventListener('click', () => $('#panel').classList.toggle('open'))
 function renderExplore() {
   const cSel = $('#selCollege'), bSel = $('#selBuilding'), fSel = $('#selFloor');
   cSel.innerHTML = opt('', t('all'), !state.college) + COLLEGES.map((c) => opt(c.id, nm(c), state.college === c.id)).join('');
-  const list = BUILDINGS.filter((b) => (state.college ? b.college === state.college : b.named));
+  const list = BUILDINGS.filter((b) => !b.part && (state.college ? b.college === state.college : b.named));
   bSel.innerHTML = opt('', t('choose'), !state.building) + list.map((b) => opt(b.id, nm(b), state.building === b.id)).join('');
   const b = byId(state.building);
   fSel.innerHTML = floorOptions(b, state.floor, true);

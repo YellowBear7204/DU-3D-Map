@@ -53,8 +53,11 @@ filled[(holes == 1) & (filled != BLD)] = BLD
 sb = cv2.GaussianBlur(MOS.astype(np.float32), (5, 5), 1.2)
 sm, sg = sb.min(axis=2), sb[:, :, 1]  # 건물=(252,253,255) 고른 색 / 길=흰색(G≈255) / 캠퍼스 바탕 min≈218
 bm = ((sm >= 246) & (sm < 254.2) & (sg < 254.0)).astype(np.uint8)
+g249 = ((np.abs(MOS.astype(int) - 249).max(axis=2) <= 2) & (np.ptp(MOS.astype(int), axis=2) <= 1)).astype(np.uint8)
+bm[cv2.dilate(cv2.morphologyEx(g249, cv2.MORPH_OPEN, np.ones((5, 5), np.uint8)), np.ones((3, 3), np.uint8)) == 1] = 0  # 바깥 회색(249) 지역은 건물 아님
 bm = cv2.morphologyEx(bm, cv2.MORPH_OPEN, np.ones((4, 4), np.uint8))  # 길 가장자리(흰색→파랑 번짐) 선 제거
 bm = cv2.morphologyEx(bm, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
+txt = cv2.dilate((MOS.max(axis=2) < 170).astype(np.uint8), np.ones((5, 5), np.uint8))  # 이름표 글자 자리
 campusish = (filled == CAMPUS) | (filled == GREEN) | (filled == WATER)
 hn, hl, hs, _ = cv2.connectedComponentsWithStats(1 - bm, connectivity=4)
 for i in range(1, hn):
@@ -63,8 +66,29 @@ for i in range(1, hn):
     sub = hl[y_:y_ + h_, x_:x_ + w_] == i
     if campusish[y_:y_ + h_, x_:x_ + w_][sub].mean() < 0.5: bm[y_:y_ + h_, x_:x_ + w_][sub] = 1  # 글자·아이콘 구멍
 filled[(filled == BLD) & (bm == 0)] = ROAD
-roadw = cv2.morphologyEx(((sm >= 252.5) & (bm == 0)).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
-filled[(roadw == 1) & ((filled == CAMPUS) | (filled == OUT))] = ROAD  # 잡음 때문에 끊긴 길 이어 붙임
+# 길: 밝고(min≥232) 푸른 기가 적은(b-r<10) 띠. 건물과 넓은 바깥 회색 지역은 뺌
+br_ = sb[:, :, 0] - sb[:, :, 2]
+roadw = ((sm >= 232) & (br_ < 10)).astype(np.uint8)
+nb_, lb_, sb_, _ = cv2.connectedComponentsWithStats(bm)
+ex_ = (np.abs(MOS.astype(int) - np.array([255, 253, 252])).max(axis=2) <= 1).astype(np.float64)
+exf = np.bincount(lb_.ravel(), ex_.ravel(), nb_) / np.maximum(sb_[:, 4], 1)
+big = np.zeros(nb_, bool); big[1:] = (sb_[1:, 4] * R * R >= 20) & (exf[1:] >= 0.17) & (np.minimum(sb_[1:, 2], sb_[1:, 3]) * R >= 4)
+bmb = big[lb_].astype(np.uint8)  # 진짜 건물 덩어리만 (길 위 잡음 점 제외)
+roadw[cv2.dilate(bmb, np.ones((3, 3), np.uint8)) == 1] = 0
+roadw = cv2.morphologyEx(roadw, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+roadw = cv2.morphologyEx(roadw, cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+roadw[bmb == 1] = 0
+wide = cv2.morphologyEx(roadw, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (61, 61)))  # 폭 30m 넘는 덩어리 = 바깥 지역
+roadw[wide == 1] = 0
+# 글자·아이콘·횡단보도 때문에 끊긴 곳을 이어 붙이되 파란 캠퍼스 바탕으로는 번지지 않게
+bluebg = (br_ >= 16) & (sm < 228)
+cl = cv2.morphologyEx(roadw, cv2.MORPH_CLOSE, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (13, 13)))
+roadw[(cl == 1) & ~bluebg & (bmb == 0)] = 1
+nr, lr, sr, _ = cv2.connectedComponentsWithStats(roadw)
+small = np.zeros(nr, bool); small[1:] = sr[1:, 4] * R * R < 60
+roadw[small[lr]] = 0  # 떨어진 작은 조각(글자 테두리 등) 제거
+if DEBUG: cv2.imwrite("/tmp/k/m/roadw.png", roadw * 255); print("roadw", roadw.mean(), wide.mean())
+filled[(roadw == 1) & (filled != WATER) & (filled != GREEN)] = ROAD
 filled[bm == 1] = BLD
 def ortho(mask, c):
     """카카오 건물은 직각 모양이라, 윤곽의 주 방향으로 돌려 1m 격자에 맞춘 뒤 직각 다각형으로 만듦"""
@@ -145,6 +169,25 @@ for k, c in enumerate(comps):
     buildings.append({'id': f'k{k:03d}', 'name': name, 'synthetic': bool(c.get('synthetic')), 'aliases': [x[1] for x in nl[1:]], 'floors': floors_for(name, c['area'] * R * R),
         'poly': [m(*p) for p in c['poly'].tolist()], 'c': m(c['cx'], c['cy']),
         'rect': {'c': m(rx, ry), 'w': round(rw * R, 1), 'd': round(rh * R, 1), 'a': round(float(ang), 1)}, 'area': round(c['area'] * R * R)})
+# 이름표 글자가 건물을 갈라 생긴 이름 없는 조각 → 바로 옆(6m 안, 사이에 글자) 이름 있는 건물의 한 부분으로 표시
+masks = {}
+def cmask(c):
+    if id(c) not in masks:
+        mk = np.zeros((H, W), np.uint8); cv2.fillPoly(mk, [c['poly'].reshape(-1, 1, 2).astype(np.int32)], 1); masks[id(c)] = mk
+    return masks[id(c)]
+k6 = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(12 / R) + 1, int(12 / R) + 1))
+for k, c in enumerate(comps):
+    if buildings[k]['name'] or c.get('synthetic'): continue
+    x_, y_, w_, h_ = cv2.boundingRect(c['poly'].reshape(-1, 1, 2).astype(np.int32))
+    ys, xs = slice(max(0, y_ - 16), y_ + h_ + 16), slice(max(0, x_ - 16), x_ + w_ + 16)
+    near = cv2.dilate(cmask(c)[ys, xs], k6)
+    for j, d in enumerate(comps):
+        if not buildings[j]['name'] or d.get('synthetic'): continue
+        dm = cmask(d)[ys, xs]
+        if not (near & dm).any(): continue
+        if (near & cv2.dilate(dm, k6) & txt[ys, xs]).sum() > 20:
+            buildings[k]['partOf'] = buildings[j]['name']; buildings[k]['floors'] = buildings[j]['floors']; break
+print('이름표에 갈린 조각 → 옆 건물 부분으로:', sum(1 for b in buildings if b.get('partOf')))
 print('건물', len(buildings), '이름', sum(1 for b in buildings if b['name']))
 lm = [{'name': n, 'kind': v[2], 'p': [round(a, 1) for a in toxy(v[0], v[1])]} for n, v in POIS.items() if v[2] in 'flg']
 # 지면 텍스처

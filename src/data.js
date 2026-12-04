@@ -90,16 +90,19 @@ let unnamed = 0;
 const isHall = (n) => /관$|관\)$/.test(n);
 export const BUILDINGS = campus.buildings.map((b) => {
   const all = b.name ? [b.name, ...b.aliases].sort((x, y) => isHall(y) - isHall(x)) : [];
-  const college = all.length ? (RULES.find(([k]) => all[0].includes(k))?.[1] ?? 'main') : 'unknown';
-  const ko = all.length ? all.join(' · ') : `미확인 건물 ${++unnamed}`;
+  // partOf: 지도 이름표 글자에 갈려 따로 잡힌 같은 건물의 한 조각 → 그 건물의 층수·색을 따름
+  const key = all.length ? all : b.partOf ? [b.partOf] : [];
+  const college = key.length ? (RULES.find(([k]) => key[0].includes(k))?.[1] ?? 'main') : 'unknown';
+  const ko = all.length ? all.join(' · ') : b.partOf ? `${b.partOf} (일부)` : `미확인 건물 ${++unnamed}`;
   // 카카오 로드뷰로 확인한 층수가 있으면 그것을 씀 (붙은 건물은 가장 높은 값)
-  const seen = all.map((n) => roadview.floors[n]).filter(Boolean);
+  const seen = key.map((n) => roadview.floors[n]).filter(Boolean);
   const floors = seen.length ? Math.max(...seen) : b.floors;
-  const shape = all.map((n) => roadview.shape[n]).find(Boolean);
+  const shape = key.map((n) => roadview.shape[n]).find(Boolean);
   return {
     id: b.id,
     ko,
-    en: all.length ? all.map((n) => EN[n] ?? n).join(' · ') : `Unnamed building ${unnamed}`,
+    en: all.length ? all.map((n) => EN[n] ?? n).join(' · ') : b.partOf ? `${EN[b.partOf] ?? b.partOf} (part)` : `Unnamed building ${unnamed}`,
+    part: !!b.partOf,
     names: all,
     named: all.length > 0,
     synthetic: b.synthetic,
