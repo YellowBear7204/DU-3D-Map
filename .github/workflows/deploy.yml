@@ -64,7 +64,7 @@ jobs:
         with:
           name: DU-3D-Map-apk
           path: DU-3D-Map.apk
-      - name: 'latest' 릴리스에 APK 올리기
+      - name: latest 릴리스에 APK 올리기
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
