@@ -59,6 +59,41 @@ bm = cv2.morphologyEx(bm, cv2.MORPH_OPEN, np.ones((4, 4), np.uint8))  # 길 가�
 bm = cv2.morphologyEx(bm, cv2.MORPH_CLOSE, np.ones((3, 3), np.uint8))
 txt = cv2.dilate((MOS.max(axis=2) < 170).astype(np.uint8), np.ones((5, 5), np.uint8))  # 이름표 글자 자리
 campusish = (filled == CAMPUS) | (filled == GREEN) | (filled == WATER)
+# 건물 위에 얹힌 이름표(글자+흰 테두리)가 건물을 갈라 놓은 곳 메우기
+#  이름표 양쪽에 같은 방향·폭의 건물 조각이 있으면 두 조각을 잇는 볼록 껍질 안의 이름표 자리를 건물로
+lab_ = cv2.dilate((MOS.max(axis=2) < 170).astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (9, 9)))
+nl_, ll_, sl_, _ = cv2.connectedComponentsWithStats(lab_)
+nbc, lbc, sbc, _ = cv2.connectedComponentsWithStats(bm)
+filled_lab = 0
+for i in range(1, nl_):
+    x_, y_, w_, h_, a_ = sl_[i]
+    if a_ * R * R > 600: continue
+    pad = 12
+    y0_, x0_ = max(0, y_ - pad), max(0, x_ - pad)
+    ys, xs = slice(y0_, y_ + h_ + pad), slice(x0_, x_ + w_ + pad)
+    Lm = (ll_[ys, xs] == i).astype(np.uint8)
+    near = cv2.dilate(Lm, np.ones((9, 9), np.uint8))
+    ids = [j for j in np.unique(lbc[ys, xs][near == 1]) if j and sbc[j, 4] * R * R >= 15]
+    if len(ids) < 2: continue
+    rects = {}
+    for j in ids:
+        pts = np.column_stack(np.nonzero(lbc == j)[::-1]).astype(np.float32)
+        rects[j] = (cv2.minAreaRect(pts), pts)
+    done = False
+    for p in range(len(ids)):
+        for q in range(p + 1, len(ids)):
+            (ra, pa), (rb, pb) = rects[ids[p]], rects[ids[q]]
+            wa, wb = min(ra[1]), min(rb[1])
+            if not (0.45 < wa / max(wb, 1) < 2.2): continue
+            hull = cv2.convexHull(np.vstack([pa, pb]).astype(np.int32))
+            hr = cv2.minAreaRect(hull)
+            if min(hr[1]) > 1.3 * max(wa, wb) + 8: continue  # 한 줄로 늘어선 조각이 아님
+            hm = np.zeros((H, W), np.uint8); cv2.fillPoly(hm, [hull], 1)
+            fill = hm[ys, xs] & cv2.dilate(Lm, np.ones((5, 5), np.uint8))
+            if fill.sum() == 0: continue
+            bm[ys, xs][fill == 1] = 1; done = True
+    filled_lab += done
+print('건물 위 이름표 자리 메움:', filled_lab)
 hn, hl, hs, _ = cv2.connectedComponentsWithStats(1 - bm, connectivity=4)
 for i in range(1, hn):
     x_, y_, w_, h_, a_ = hs[i]
