@@ -4,6 +4,28 @@
 // ⚠️ 추정 값: 층수, 엘리베이터 유무, 강의실 번호. 이름 없는 건물은 '이름 확인 필요'로 표시됩니다.
 import campus from './campus/campus.json';
 import roadview from './campus/roadview.json';
+import boundary from './campus/boundary.json';
+
+// 캠퍼스 범위: 사용자가 카카오맵에 그린 파란 선 (x=동, z=남, m)
+// 캠퍼스 범위(사용자가 그린 파란 선): GPS가 캠퍼스 안인지 판단하는 데만 씀
+export function inCampus(x, z) {
+  let inside = false;
+  for (let i = 0, j = boundary.length - 1; i < boundary.length; j = i++) {
+    const [xi, zi] = boundary[i], [xj, zj] = boundary[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+function distToBoundary(x, z) {
+  let best = Infinity;
+  for (let i = 0, j = boundary.length - 1; i < boundary.length; j = i++) {
+    const [ax, az] = boundary[j], [bx, bz] = boundary[i];
+    const dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L));
+    best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz));
+  }
+  return best;
+}
 export const CAMPUS = {
   name: { ko: '대구대학교 경산캠퍼스', en: 'Daegu University Gyeongsan Campus' },
   address: { ko: '경상북도 경산시 대구대로 201', en: '201 Daegudae-ro, Gyeongsan-si, Gyeongsangbuk-do' },
@@ -11,6 +33,13 @@ export const CAMPUS = {
   lat: campus.origin.lat,
   lng: campus.origin.lon,
 };
+
+// 위도·경도 → 3D 좌표(m): x=동, z=남
+const MLAT = 110950, MLON = 111320 * Math.cos((campus.origin.lat * Math.PI) / 180);
+export const toLocal = (lat, lon) => ({ x: (lon - campus.origin.lon) * MLON, z: -(lat - campus.origin.lat) * MLAT });
+export { distToBoundary };
+// GPS 내 위치 (길찾기 출발지로도 씀)
+export const ME = { id: 'me', ko: '내 위치 (GPS)', en: 'My location (GPS)', x: null, z: null, floors: 1 };
 
 // 1단계 분류
 export const COLLEGES = [
