@@ -97,13 +97,14 @@ export function buildingAt(x, z) {
 // 출발·도착 후보 출입구 고르기 (v0.5.7 사용자 요청)
 //  - 건물 출발: 기본은 그 건물 입구. 빠른 길찾기면 입구·출구 모두 후보(길이 가장 짧은 곳을 탐색이 고름)
 //  - 내 위치 출발: 건물 안·바로 앞이면 그 건물 입구·출구 중 내 위치에서 가장 가까운 곳(빠른 길찾기면 모두 후보), 밖이면 내 위치 그대로
+//  - (v0.5.8) 문은 로드뷰·VR로 확인한 것만 있음. 문이 없는 건물은 null → 건물 앞 길(옛 방식)
 //  - 도착: 기본은 고른 건물 입구. 빠른 길찾기면 입구·출구 중 동선상 가장 가까운 곳
 function endsOf(P, { fast, me }) {
   if (!P.doors || !P.doors.length) return null;
   const main = P.doors.filter((d) => d.t === 'in');
   if (fast) return P.doors;
   if (me) { let b = P.doors[0], bd = Infinity; for (const d of P.doors) { const k = Math.hypot(d.x - me.x, d.z - me.z); if (k < bd) { bd = k; b = d; } } return [b]; }
-  return main.length ? [main[0]] : [P.doors[0]];
+  return main.length ? main : P.doors; // 입구가 둘 이상이면 동선상 가까운 입구, 확인된 입구가 없으면 확인된 출구
 }
 
 export function findRoute(fromId, toId, { barrierFree = false, rain = false, floor = 1, fast = false } = {}) {
