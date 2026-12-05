@@ -299,21 +299,33 @@ function search(q) {
     if (m && nameQ) {
       const floor = floorOfRoom(b, m[2]);
       if (floor) res.push({ b, floor, label: `${nm(b)} ${m[2]} · ${floor}${t('floorUnit')}` });
+      else res.push({ b, floor: 0, label: `${nm(b)} · ${t('noRoom')}`, miss: true }); // 강의실 번호가 틀리면 앞의 건물로
     } else if (!m) res.push({ b, floor: 0, label: nm(b) });
   }
+  // 맞는 강의실이 있으면 그것을 앞에, 번호를 못 찾은 건물은 뒤에
+  res.sort((p, q) => (p.miss ? 1 : 0) - (q.miss ? 1 : 0));
   return res.slice(0, 8);
+}
+function goResult(r) {
+  state.college = r.b.college;
+  selectBuilding(r.b.id, r.floor);
+  $('#results').innerHTML = '';
+  $('#q').value = '';
+  $('#q').blur();
+  if (isNarrow()) $('#panel').classList.remove('open');
 }
 $('#q').addEventListener('input', (e) => {
   const res = search(e.target.value);
   $('#results').innerHTML = res.map((r, i) => `<li data-i="${i}">${esc(r.label)}</li>`).join('');
-  $$('#results li').forEach((li) => (li.onclick = () => {
-    const r = res[+li.dataset.i];
-    state.college = r.b.college;
-    selectBuilding(r.b.id, r.floor);
-    $('#results').innerHTML = '';
-    $('#q').value = '';
-    if (isNarrow()) $('#panel').classList.remove('open');
-  }));
+  $$('#results li').forEach((li) => (li.onclick = () => goResult(res[+li.dataset.i])));
+});
+// Enter: 첫 번째 결과(건물 또는 강의실)로 바로 이동. 결과가 없으면 안내
+$('#q').addEventListener('keydown', (e) => {
+  if (e.key !== 'Enter' || e.isComposing) return;
+  e.preventDefault();
+  const res = search(e.target.value);
+  if (res.length) goResult(res[0]);
+  else if (e.target.value.trim()) $('#results').innerHTML = `<li class="muted">${esc(t('noResult'))}</li>`;
 });
 
 // ---------- 3D / 실제 지도 ----------
