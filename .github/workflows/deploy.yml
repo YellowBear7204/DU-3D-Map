@@ -94,9 +94,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release delete latest --yes --cleanup-tag || true
-          gh release create latest DU-3D-Map.apk --title "대구대학교 3D맵 APK (최신)" --notes "main 브랜치 커밋 ${GITHUB_SHA::7} 에서 자동으로 만든 ${APK_KIND} APK입니다. 휴대폰에서 '출처를 알 수 없는 앱 설치'를 허용한 뒤 설치하세요."
+          gh release create latest DU-3D-Map.apk --title "대구대학교 3D맵 APK" --notes "main 브랜치 커밋 ${GITHUB_SHA::7} 에서 자동으로 만든 ${APK_KIND} APK입니다. 휴대폰에서 '출처를 알 수 없는 앱 설치'를 허용한 뒤 설치하세요."
           # package.json 버전으로 v0.5 같은 버전 릴리스도 만들거나 APK를 바꿔 올림
-          VER="v$(node -p "require('./package.json').version.split('.').slice(0,2).join('.')")"
+          VER="v$(node -p "require('./package.json').version")"
           if gh release view "$VER" >/dev/null 2>&1; then
             gh release upload "$VER" DU-3D-Map.apk --clobber
           else

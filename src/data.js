@@ -98,7 +98,7 @@ const TER = (() => {
   const bytes = Uint8Array.from(atob(terrain.data), (c) => c.charCodeAt(0));
   return { ...terrain, h16: new Uint16Array(bytes.buffer) };
 })();
-export function heightAt(x, z) {
+function rawHeight(x, z) {
   const T = TER;
   const fx = Math.min(Math.max((x - T.x0) / T.cell, 0), T.w - 1.001), fz = Math.min(Math.max((z - T.z0) / T.cell, 0), T.h - 1.001);
   const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
@@ -107,7 +107,7 @@ export function heightAt(x, z) {
 }
 export const TERRAIN = { w: TER.w, h: TER.h, cell: TER.cell, x0: TER.x0, z0: TER.z0 };
 // 건물 바닥 높이: 윤곽 위 가장 낮은 지점 (비탈에선 높은 쪽이 땅에 묻힘)
-const baseOf = (b) => Math.min(heightAt(b.c[0], b.c[1]), ...b.poly.map(([x, z]) => heightAt(x, z)));
+const baseOf = (b) => Math.min(rawHeight(b.c[0], b.c[1]), ...b.poly.map(([x, z]) => rawHeight(x, z)));
 
 // 강의실 번호 → 층: 4자리는 둘째 자리(7405 → 4층), 3자리는 첫째 자리(공공인재관 220 → 2층)
 function roomFloor(r) { return +(r.length === 4 ? r[1] : r[0]); }
@@ -163,6 +163,36 @@ export const BUILDINGS = campus.buildings.map(fixB).filter((b) => inCampus(b.c[0
     lounge: 1, // 추정
   };
 });
+// 건물 발밑 평평하게 (2026-12-05 사용자 요청): 층 선택 때 비탈 지형이 아래층 강의실을 가리지 않도록
+// 윤곽에서 FLAT m 안은 건물 바닥 높이로 깎고, 그 바깥 BLEND m 동안 원래 지형으로 부드럽게 이어 줌. 지형을 낮추기만 함
+const FLAT = 4, BLEND = 10;
+const PADS = BUILDINGS.map((b) => {
+  const xs = b.poly.map((p) => p[0]), zs = b.poly.map((p) => p[1]), r = FLAT + BLEND;
+  return { poly: b.poly, base: b.base, x0: Math.min(...xs) - r, x1: Math.max(...xs) + r, z0: Math.min(...zs) - r, z1: Math.max(...zs) + r };
+});
+function polyDist(poly, x, z) { // 윤곽 밖이면 가장 가까운 변까지 거리, 안이면 0
+  let inside = false, d2 = Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+    const dx = xj - xi, dz = zj - zi, L = dx * dx + dz * dz;
+    const t = L ? Math.max(0, Math.min(1, ((x - xi) * dx + (z - zi) * dz) / L)) : 0;
+    const ex = xi + t * dx - x, ez = zi + t * dz - z;
+    d2 = Math.min(d2, ex * ex + ez * ez);
+  }
+  return inside ? 0 : Math.sqrt(d2);
+}
+export function heightAt(x, z) {
+  let h = rawHeight(x, z);
+  for (const p of PADS) {
+    if (x < p.x0 || x > p.x1 || z < p.z0 || z > p.z1 || p.base >= h) continue;
+    const d = polyDist(p.poly, x, z);
+    if (d >= FLAT + BLEND) continue;
+    const t = d <= FLAT ? 0 : (d - FLAT) / BLEND, s = t * t * (3 - 2 * t);
+    h = Math.min(h, p.base + (h - p.base) * s);
+  }
+  return h;
+}
 // 이름 있는 건물 → 핀 표시된 미확인 건물 → 나머지 순으로 정렬
 BUILDINGS.sort((a, b) => (b.named - a.named) || a.ko.localeCompare(b.ko, 'ko', { numeric: true }));
 
