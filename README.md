@@ -1,4 +1,4 @@
-# 대구대학교 3D맵 (v0.5.9)
+# 대구대학교 3D맵 (v0.6.0)
 
 > **대구대학교 공식 앱이 아닌** 컴퓨터정보공학부 학생 팀의 학습용 프로젝트입니다. 출처와 라이선스는 [NOTICE.md](NOTICE.md)를 보세요.
 
@@ -6,7 +6,7 @@
 팀 기획서 「대구대학교 3D 맵 시스템」의 기능 중 웹/앱 1차 버전으로 만들 수 있는 부분을 구현했습니다.
 
 - 🌐 **웹 사이트**: https://yellowbear7204.github.io/DU-3D-Map/
-- 📱 **안드로이드 APK**: [Releases › v0.5.9](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/v0.5.9)에서 `DU-3D-Map.apk` 다운로드
+- 📱 **안드로이드 APK**: [Releases › v0.6.0](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/v0.6.0)에서 `DU-3D-Map.apk` 다운로드
 - `main`에 커밋하면 GitHub Actions(`.github/workflows/deploy.yml`)가 웹 사이트를 다시 배포하고 APK를 새로 만듭니다.
 
 ## 구현된 기능 (기획서 대응)
@@ -34,7 +34,7 @@
 - **길·운동장·물·숲·주차장**: OpenStreetMap(© OpenStreetMap 기여자, ODbL) 자료(`tools/osm/osm_campus.txt`)를 `tools/osm/build_osm.py`로 변환합니다. 바닥 그림(`public/campus/ground.jpg`)도 이 자료로 직접 그립니다. 건물 105곳(이름 79곳, 지도에서 나뉜 부분 포함). 공학7관·공학5관은 사용자가 준 카카오맵 캡처 윤곽을 따라 그렸습니다.
 - **건물 이름**: OSM에는 옛 이름(예: 공과대학 7호관)이 많아, 학교 안내·VR 투어·팀 확인으로 정한 지금 이름을 `tools/osm/names.json`에 OSM 건물 번호별로 적어 둡니다.
 - **층수**: 카카오 로드뷰를 보고 센 숫자(`roadview.json`, ±1층), VR 투어(`vr_fixes.json`), 학교 강의시간표의 강의실 번호(`rooms.json`), OSM 층수 순으로 씁니다. 나머지는 추정(5층).
-- **층 배치**: 공학5관·공학7관은 층별 안내판 사진을 보고 옮긴 실제 배치(`plans.json`, 교수 연구실 이름은 넣지 않음). 방 위치·크기는 건물 윤곽의 실제 폭에 맞춰 늘이거나 줄입니다(`src/planfit.js`). 다른 건물은 예시 배치.
+- **층 배치**: 공학5관·공학7관은 층별 안내판 사진을 보고 옮긴 실제 배치(`plans.json`, 교수 연구실 이름은 넣지 않음). 방 위치·크기는 건물 윤곽의 실제 폭에 맞춰 늘이거나 줄입니다(`src/planfit.js`). 층마다 그 층에 실제로 있는 건물 부분(로드뷰로 본 날개별 층수)에만 방을 놓습니다. 공학7관 1층 동쪽으로 튀어나온 낮은 부속동은 통째로 7102A호 강당이고, 2~7층은 본동에만 엘리베이터·강의실을 배치합니다. 다른 건물은 예시 배치.
 - **지형 높낮이**: AWS Terrain Tiles(SRTM 기반)를 10m 격자로(`tools/terrain/build_terrain.py`).
 - **구름다리**: 공학7관 3층 ↔ 공학5관 3층, 공학5관·공학3관 → 공학6관 2층 (`bridges.json`).
 

@@ -667,15 +667,42 @@ export class CampusScene {
       // 실제 배치가 있는 건물: 바닥·방을 외접 사각형이 아니라 건물 윤곽 안에 맞춤
       root.remove(...root.children);
       const th = -THREE.MathUtils.degToRad(b.rect.a), cs = Math.cos(th), sn = Math.sin(th);
-      const loc = b.poly.map(([x, z]) => {
+      const toLoc = (poly) => poly.map(([x, z]) => {
         const dx = x - b.rect.c[0], dz = z - b.rect.c[1];
         const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
         return along ? [lx, lz] : [lz, lx];
       });
-      const slab = new THREE.Shape(loc.map(([l, s]) => (along ? new THREE.Vector2(l, -s) : new THREE.Vector2(s, -l))));
-      const slabM = new THREE.Mesh(new THREE.ShapeGeometry(slab), new THREE.MeshStandardMaterial({ color: '#f8fafc', side: THREE.DoubleSide }));
-      slabM.rotation.x = -Math.PI / 2; slabM.position.y = 0.4; root.add(slabM);
-      this.buildRealPlan(b, floor, plan, { put, tag, L, Sd, loc });
+      const shapeOf = (loc) => new THREE.Shape(loc.map(([l, s]) => (along ? new THREE.Vector2(l, -s) : new THREE.Vector2(s, -l))));
+      // 로드뷰로 본 날개별 높이(v0.5.9 massing)가 있으면 이 층에 실제로 있는 부분만 씀 (v0.6.0)
+      // 본동 = 이 층에 있는 부분 중 가장 큰 것, 날개 = 이 층에만 있고 위층엔 없는 낮은 부분
+      const ringArea = (r) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]; return s + p[0] * q[1] - q[0] * p[1]; }, 0)) / 2;
+      const here = (b.parts || []).filter((p) => p.from < floor && floor <= p.from + p.floors && p.poly.length);
+      let mainPoly = b.poly, wings = [];
+      if (here.length) {
+        const big = here.reduce((a, p) => (ringArea(p.poly[0]) > ringArea(a.poly[0]) ? p : a));
+        mainPoly = big.poly[0];
+        wings = here.filter((p) => p !== big && p.from + p.floors < b.floors).map((p) => p.poly[0]);
+      }
+      const wingRows = [...plan.top, ...plan.bottom].filter((r) => r[4] === 'wing');
+      const loc = toLoc(mainPoly);
+      for (const poly of [mainPoly, ...wings]) {
+        const slabM = new THREE.Mesh(new THREE.ShapeGeometry(shapeOf(toLoc(poly))), new THREE.MeshStandardMaterial({ color: '#f8fafc', side: THREE.DoubleSide }));
+        slabM.rotation.x = -Math.PI / 2; slabM.position.y = 0.4; root.add(slabM);
+      }
+      // 날개 전체를 한 방으로 (공학7관 1층 동쪽 부속동 = 7102A호 강당, 사용자 지정)
+      wings.forEach((poly, i) => {
+        const r = wingRows[i];
+        if (!r) return;
+        const wl = toLoc(poly), cx = wl.reduce((s, p) => s + p[0], 0) / wl.length, cy = wl.reduce((s, p) => s + p[1], 0) / wl.length;
+        const inset = wl.map(([l, s]) => { const dl = l - cx, ds = s - cy, d = Math.hypot(dl, ds) || 1, k = Math.max(0, d - 0.6) / d; return [cx + dl * k, cy + ds * k]; });
+        const g = new THREE.ExtrudeGeometry(shapeOf(inset), { depth: 2.6, bevelEnabled: false });
+        const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#fdba74' }));
+        m.rotation.x = -Math.PI / 2; m.position.y = 0.4; m.castShadow = true; root.add(m);
+        const anchor = put(new THREE.Object3D(), cx, cy, 0);
+        tag(anchor, r[1] ? `${r[1]}호 ${r[0]}` : r[0], 'plan lounge', 3.4);
+      });
+      const rest = { ...plan, top: plan.top.filter((r) => r[4] !== 'wing'), bottom: plan.bottom.filter((r) => r[4] !== 'wing') };
+      this.buildRealPlan(b, floor, rest, { put, tag, L, Sd, loc });
       return;
     }
     const real = roomsOf(b, floor);
@@ -717,7 +744,8 @@ export class CampusScene {
       big: new THREE.MeshStandardMaterial({ color: '#fdba74' }),
       corr: new THREE.MeshStandardMaterial({ color: '#e2e8f0' }),
     };
-    for (const r of fitPlan(loc, plan, P)) {
+    const meta = P && plan.x0 != null ? { ...P, x0: plan.x0 } : P; // 층마다 안내도 시작 위치가 다를 때 (공학7관 1층: 강당은 날개로 따로)
+    for (const r of fitPlan(loc, plan, meta)) {
       const isSpan = r.kind === 'span', lc = (r.l0 + r.l1) / 2;
       if (r.corr) put(new THREE.Mesh(new THREE.BoxGeometry(r.l1 - r.l0 + 0.5, 0.1, r.corr[1] - r.corr[0]), mats.corr), lc, (r.corr[0] + r.corr[1]) / 2, 0.45);
       const mat = r.kind === 'elev' ? mats.elev : isSpan ? mats.big : /교수$/.test(r.name) ? mats.prof : r.num ? mats.lab : mats.room;
