@@ -11,6 +11,7 @@ import plans from './campus/plans.json';
 import roomsJson from './campus/rooms.json';
 import vrFix from './campus/vr_fixes.json';
 import terrain from './campus/terrain.json';
+import doorsJson from './campus/doors.json';
 
 // 캠퍼스 범위: 사용자가 카카오맵에 그린 파란 선 (x=동, z=남, m)
 // 캠퍼스 범위(사용자가 그린 파란 선): GPS가 캠퍼스 안인지 판단하는 데만 씀
@@ -109,6 +110,9 @@ const baseOf = (b) => Math.min(rawHeight(b.c[0], b.c[1]), ...b.poly.map(([x, z])
 // 강의실 번호 → 층: 4자리는 둘째 자리(7405 → 4층), 3자리는 첫째 자리(공공인재관 220 → 2층)
 function roomFloor(r) { return +(r.length === 4 ? r[1] : r[0]); }
 let unnamed = 0;
+// 같은 이름 조각이 여럿이면 가장 큰 조각에만 출입구를 붙임 (자료는 이름 단위로 합친 윤곽 기준)
+const DOOR_OWNER = {};
+for (const b of campus.buildings) if (b.name && (!DOOR_OWNER[b.name] || b.area > campus.buildings.find((o) => o.id === DOOR_OWNER[b.name]).area)) DOOR_OWNER[b.name] = b.id;
 const isHall = (n) => /관$|관\)$/.test(n);
 export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])).map((b) => {
   const all = b.name ? [b.name, ...b.aliases].sort((x, y) => isHall(y) - isHall(x)) : [];
@@ -149,6 +153,8 @@ export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])
     rect: b.rect,
     area: b.area,
     base: baseOf(b),
+    // 입구·출구 (tools/doors/build_doors.py): t='in' 입구(주 출입구), 'out' 출구(그 밖의 출입구). checked=로드뷰 등으로 직접 확인, 아니면 지도 보행로 기준 추정
+    doors: (b.name && DOOR_OWNER[b.name] === b.id ? doorsJson.doors[b.name] || [] : []).map((d, i) => ({ id: `${b.id}-d${i}`, t: d.t, x: d.p[0], z: d.p[1], nx: d.n[0], nz: d.n[1], checked: d.src !== 'auto', src: d.src, note: d.note || '' })),
     elevator: floors >= 4, // 추정
     lounge: 1, // 추정
   };

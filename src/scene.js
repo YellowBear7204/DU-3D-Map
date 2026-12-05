@@ -92,6 +92,7 @@ export class CampusScene {
     this.buildGround();
     this.buildBuildings();
     // 나무 모양은 사용자 요청으로 그리지 않음 (2026-12-04)
+    this.buildDoors();
     this.buildMarkers();
     this.buildRoadMarks();
     this.routeGroup = new THREE.Group();
@@ -540,6 +541,7 @@ export class CampusScene {
         item.label.position.y = item.b.floors * FLOOR_H + 8 + (sel && floor && floor < item.b.floors ? LIFT : 0);
       }
     }
+    if (!this.routeGroup.children.length) this.showDoorsFor(buildingId ? [buildingId] : []);
     if (!buildingId) return;
     const { b } = this.buildings.get(buildingId);
     if (floor) this.buildPlan(b, floor);
@@ -637,6 +639,54 @@ export class CampusScene {
     }
   }
 
+  // 건물 입구·출구 (v0.5.7): 벽에 붙은 문 모양(초록=입구, 주황=출구) + 작은 차양. 이름표는 고른 건물·길찾기 건물만
+  buildDoors() {
+    this.doorGroup = new THREE.Group();
+    this.doors = new Map(); // door id → { mesh, label, b, d }
+    const geo = new THREE.BoxGeometry(3.2, 2.8, 0.7);
+    const canopyGeo = new THREE.BoxGeometry(4.2, 0.35, 2.2);
+    const mat = {
+      in: new THREE.MeshStandardMaterial({ color: '#16a34a', emissive: '#14532d', emissiveIntensity: 0.4 }),
+      out: new THREE.MeshStandardMaterial({ color: '#f97316', emissive: '#7c2d12', emissiveIntensity: 0.4 }),
+    };
+    const canopyMat = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.6 });
+    for (const [, item] of this.buildings) {
+      const b = item.b;
+      for (const d of b.doors || []) {
+        const g = new THREE.Group();
+        const door = new THREE.Mesh(geo, mat[d.t]);
+        door.position.set(0, 1.4, 0.3);
+        const canopy = new THREE.Mesh(canopyGeo, canopyMat);
+        canopy.position.set(0, 3.2, 0.9);
+        door.castShadow = canopy.castShadow = true;
+        g.add(door, canopy);
+        g.position.set(d.x, b.base, d.z);
+        g.rotation.y = Math.atan2(d.nx, d.nz); // 문 앞면(+z)이 바깥을 보게
+        const el = document.createElement('div');
+        el.className = 'label door ' + d.t + (d.checked ? '' : ' est');
+        el.textContent = d.t === 'in' ? this.doorText?.in || '입구' : this.doorText?.out || '출구';
+        const label = new CSS2DObject(el);
+        label.position.set(0, 6, 0);
+        label.visible = false;
+        g.add(label);
+        this.doorGroup.add(g);
+        this.doors.set(d.id, { g, label, b, d });
+      }
+    }
+    this.scene.add(this.doorGroup);
+  }
+  setDoorText(t) { this.doorText = t; for (const v of this.doors.values()) v.label.element.textContent = v.d.t === 'in' ? t.in : t.out; }
+  // 이름표 보일 건물들(ids)과 길찾기에 쓴 출입구(used, 크게 표시)
+  showDoorsFor(ids = [], used = []) {
+    for (const v of this.doors.values()) {
+      const on = ids.includes(v.b.id);
+      const u = used.includes(v.d.id);
+      v.label.visible = on && (u || !used.some(Boolean) || this.focus.building === v.b.id);
+      v.label.element.classList.toggle('used', u);
+      v.g.scale.setScalar(u ? 1.6 : 1);
+    }
+  }
+
   showRoute(route, floor = 1) {
     this.clearRoute();
     const pts = route.pts.map(([x, z]) => new THREE.Vector3(x, heightAt(x, z) + 1.5, z));
@@ -676,7 +726,7 @@ export class CampusScene {
     // 카메라 이동은 부르는 쪽(main.js fitPoints)에서 함 — 내 위치가 움직여 다시 그릴 때는 화면을 그대로 둠
   }
 
-  clearRoute() { this.routeGroup.clear(); this.pin = null; }
+  clearRoute() { this.routeGroup.clear(); this.pin = null; this.showDoorsFor(this.focus.building ? [this.focus.building] : []); }
 
   // GPS 내 위치 표시: p = { x, z, acc(m), heading(도) } 또는 null
   setMyLocation(p) {

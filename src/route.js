@@ -70,23 +70,67 @@ class Heap {
 const DIST = new Float32Array(cells.length), PREV = new Int32Array(cells.length), SEEN = new Uint32Array(cells.length), DONE = new Uint32Array(cells.length);
 let stamp = 0;
 
-export function findRoute(fromId, toId, { barrierFree = false, rain = false, floor = 1 } = {}) {
+// 출입구 앞 길 위 점: 벽에서 바깥으로 1.5m (출입구가 벽 위에 있어 그 칸은 건물 칸이므로)
+const doorOut = (d) => ({ x: d.x + d.nx * 1.5, z: d.z + d.nz * 1.5 });
+function inPoly(poly, x, z) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i], [xj, zj] = poly[j];
+    if ((zi > z) !== (zj > z) && x < ((xj - xi) * (z - zi)) / (zj - zi) + xi) inside = !inside;
+  }
+  return inside;
+}
+// 내 위치가 건물 안(또는 벽에서 8m 안)이면 그 건물
+export function buildingAt(x, z) {
+  let best = null, bd = 8;
+  for (const b of BUILDINGS) {
+    if (!b.doors.length) continue;
+    if (inPoly(b.poly, x, z)) return b;
+    for (let i = 0, j = b.poly.length - 1; i < b.poly.length; j = i++) {
+      const [ax, az] = b.poly[j], [bx, bz] = b.poly[i], dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / L)), d = Math.hypot(x - ax - t * dx, z - az - t * dz);
+      if (d < bd) { bd = d; best = b; }
+    }
+  }
+  return best;
+}
+// 출발·도착 후보 출입구 고르기 (v0.5.7 사용자 요청)
+//  - 건물 출발: 기본은 그 건물 입구. 빠른 길찾기면 입구·출구 모두 후보(길이 가장 짧은 곳을 탐색이 고름)
+//  - 내 위치 출발: 건물 안·바로 앞이면 그 건물 입구·출구 중 내 위치에서 가장 가까운 곳(빠른 길찾기면 모두 후보), 밖이면 내 위치 그대로
+//  - 도착: 기본은 고른 건물 입구. 빠른 길찾기면 입구·출구 중 동선상 가장 가까운 곳
+function endsOf(P, { fast, me }) {
+  if (!P.doors || !P.doors.length) return null;
+  const main = P.doors.filter((d) => d.t === 'in');
+  if (fast) return P.doors;
+  if (me) { let b = P.doors[0], bd = Infinity; for (const d of P.doors) { const k = Math.hypot(d.x - me.x, d.z - me.z); if (k < bd) { bd = k; b = d; } } return [b]; }
+  return main.length ? [main[0]] : [P.doors[0]];
+}
+
+export function findRoute(fromId, toId, { barrierFree = false, rain = false, floor = 1, fast = false } = {}) {
   const A = placeOf(fromId), B = placeOf(toId);
   if (!A || !B) return null;
   const cost = costTable({ barrierFree, rain });
-  const start = nearestWalk(A.x, A.z, cost), goal = nearestWalk(B.x, B.z, cost);
-  const gx = goal % G.w, gy = (goal / G.w) | 0;
+  // 출발: 내 위치가 건물 안·앞이면 그 건물 출입구에서
+  let fromB = null, sDoors = null;
+  if (A.id === 'me') { fromB = buildingAt(A.x, A.z); if (fromB) sDoors = endsOf(fromB, { fast, me: A }); }
+  else sDoors = endsOf(A, { fast });
+  const gDoors = endsOf(B, { fast });
+  const sCells = sDoors ? sDoors.map((d) => { const o = doorOut(d); return nearestWalk(o.x, o.z, cost); }) : [nearestWalk(A.x, A.z, cost)];
+  const gCells = gDoors ? gDoors.map((d) => { const o = doorOut(d); return nearestWalk(o.x, o.z, cost); }) : [nearestWalk(B.x, B.z, cost)];
+  const gxy = gCells.map((c) => [c % G.w, (c / G.w) | 0]);
+  const GOAL = new Set(gCells);
   stamp++;
   const dist = DIST, prev = PREV;
-  const hOf = (X, Y) => { const dx = Math.abs(X - gx), dy = Math.abs(Y - gy); return (Math.max(dx, dy) + 0.4142 * Math.min(dx, dy)) * minC; };
-  const h = new Heap();
   const minC = Math.min(...cost.slice(1));
-  SEEN[start] = stamp; dist[start] = 0; prev[start] = -1; h.push(0, start);
+  const hOf = (X, Y) => { let m = Infinity; for (const [gx, gy] of gxy) { const dx = Math.abs(X - gx), dy = Math.abs(Y - gy); const v = Math.max(dx, dy) + 0.4142 * Math.min(dx, dy); if (v < m) m = v; } return m * minC; };
+  const h = new Heap();
+  for (const s0 of sCells) { if (SEEN[s0] === stamp) continue; SEEN[s0] = stamp; dist[s0] = 0; prev[s0] = -1; h.push(hOf(s0 % G.w, (s0 / G.w) | 0), s0); }
+  let goal = -1;
   while (h.size) {
     const u = h.pop();
     if (DONE[u] === stamp) continue;
     DONE[u] = stamp;
-    if (u === goal) break;
+    if (GOAL.has(u)) { goal = u; break; }
     const ux = u % G.w, uy = (u / G.w) | 0, du = dist[u];
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dy) continue;
@@ -100,7 +144,7 @@ export function findRoute(fromId, toId, { barrierFree = false, rain = false, flo
       if (SEEN[v] !== stamp || nd < dist[v]) { SEEN[v] = stamp; dist[v] = nd; prev[v] = u; h.push(nd + hOf(X, Y), v); }
     }
   }
-  if (DONE[goal] !== stamp) return null;
+  if (goal < 0) return null;
   const chain = [];
   for (let c = goal; c !== -1; c = prev[c]) chain.unshift(c);
   let meters = 0, outdoor = 0;
@@ -129,10 +173,17 @@ export function findRoute(fromId, toId, { barrierFree = false, rain = false, flo
     keep.push(chain[j]);
     i = j;
   }
-  // 건물 출발·도착은 건물 앞 길에서 시작·끝 (건물 가운데로 선을 긋지 않음). 내 위치·출입구는 그 점부터
+  // 실제로 쓴 출입구: 경로 첫 칸·끝 칸에 해당하는 출입구
+  const fromDoor = sDoors ? sDoors[sCells.indexOf(chain[0])] : null;
+  const toDoor = gDoors ? gDoors[gCells.indexOf(goal)] : null;
   const pts = keep.map((c) => toM(...xy(c)));
-  if (!A.floors || A.id === 'me') { meters += Math.hypot(A.x - pts[0][0], A.z - pts[0][1]); pts.unshift([A.x, A.z]); }
-  if (!B.floors) { meters += Math.hypot(B.x - pts[pts.length - 1][0], B.z - pts[pts.length - 1][1]); pts.push([B.x, B.z]); }
+  const add0 = (x, z) => { meters += Math.hypot(x - pts[0][0], z - pts[0][1]); pts.unshift([x, z]); };
+  const add1 = (x, z) => { meters += Math.hypot(x - pts[pts.length - 1][0], z - pts[pts.length - 1][1]); pts.push([x, z]); };
+  // 출발: 출입구 문 앞에서 (내 위치가 건물 안이면 내 위치 → 출입구), 건물인데 출입구 자료가 없으면 건물 앞 길에서
+  if (fromDoor) { add0(fromDoor.x, fromDoor.z); if (A.id === 'me') add0(A.x, A.z); }
+  else if (!A.floors || A.id === 'me') add0(A.x, A.z);
+  if (toDoor) add1(toDoor.x, toDoor.z);
+  else if (!B.floors) add1(B.x, B.z);
   if (pts.length < 2) pts.push([...pts[0]]);
   const speed = barrierFree ? 0.9 : 1.2; // m/s (가정치)
   let vertical = 0, noElevator = false;
@@ -140,5 +191,5 @@ export function findRoute(fromId, toId, { barrierFree = false, rain = false, flo
     if (barrierFree && !B.elevator) noElevator = true;
     else vertical = barrierFree || B.elevator ? 30 + (floor - 1) * 6 : (floor - 1) * 15;
   }
-  return { pts, meters: Math.round(meters), outdoor: Math.round(outdoor), minutes: Math.max(1, Math.round((meters / speed + vertical) / 60)), noElevator, from: A, to: B };
+  return { pts, meters: Math.round(meters), outdoor: Math.round(outdoor), minutes: Math.max(1, Math.round((meters / speed + vertical) / 60)), noElevator, from: A, to: B, fromB, fromDoor, toDoor, fast };
 }

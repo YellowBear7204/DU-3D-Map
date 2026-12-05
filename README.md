@@ -1,4 +1,4 @@
-# 대구대학교 3D맵 (v0.5.6)
+# 대구대학교 3D맵 (v0.5.7)
 
 > **대구대학교 공식 앱이 아닌** 컴퓨터정보공학부 학생 팀의 학습용 프로젝트입니다. 출처와 라이선스는 [NOTICE.md](NOTICE.md)를 보세요.
 
@@ -6,7 +6,7 @@
 팀 기획서 「대구대학교 3D 맵 시스템」의 기능 중 웹/앱 1차 버전으로 만들 수 있는 부분을 구현했습니다.
 
 - 🌐 **웹 사이트**: https://yellowbear7204.github.io/DU-3D-Map/
-- 📱 **안드로이드 APK**: [Releases › v0.5.6](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/v0.5.6) 또는 [latest](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/latest)에서 `DU-3D-Map.apk` 다운로드
+- 📱 **안드로이드 APK**: [Releases › v0.5.7](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/v0.5.7)에서 `DU-3D-Map.apk` 다운로드
 - `main`에 커밋하면 GitHub Actions(`.github/workflows/deploy.yml`)가 웹 사이트를 다시 배포하고 APK를 새로 만듭니다.
 
 ## 구현된 기능 (기획서 대응)
@@ -18,6 +18,8 @@
 | 층별 분리 조작 | 층을 고르면 위층이 들어 올려지고 해당 층 평면(강의실·계단·엘리베이터·라운지)이 보임 |
 | 배리어 프리 동선 | 잔디·공터를 크게 피하고 엘리베이터로 안내(계단 위치 데이터는 아직 없음) |
 | 보행 길찾기 / 우천 모드 | 카카오맵 지도에서 뽑은 1m 보행 격자 위 A*. 인도·보행로 우선, 차도는 가장자리로 걷고 건널 때는 횡단보도로, 건물은 통과하지 않음(우천 모드만 실내 통과). 경로는 파란 선과 가는 방향 화살표로 표시 |
+| 건물 입구·출구 (v0.5.7) | 건물 벽에 초록 문(입구)·주황 문(출구) 표시. 16개 건물 21곳은 카카오 로드뷰로 직접 보고 VR 캠퍼스 투어 사진과 대조, 나머지는 카카오맵 보행로가 벽에 닿는 곳으로 추정('추정' 표시). `tools/doors/doors_checked.json`에 확인한 출입구를 적고 `python3 tools/doors/build_doors.py`로 `src/campus/doors.json` 생성 |
+| 입구·출구 길찾기 / ⚡ 빠른 길찾기 | 건물 출발은 그 건물 입구에서, 도착은 고른 건물 입구로. 내 위치가 건물 안·바로 앞이면 그 건물 입구·출구 중 가장 가까운 곳에서 출발. '⚡ 빠른 길찾기'를 켜면 출발·도착 건물의 입구·출구 중 동선이 가장 짧은 조합을 고름 |
 | 내 위치에서 길찾기 | 출발 기본값이 '내 위치'(기기 GPS). 경로 찾기를 누르면 위치를 받아 바로 경로를 그리고, 10m 넘게 움직이면 다시 그림. 캠퍼스 밖이면 가장 가까운 출입구부터 안내 |
 | 다국어 (유학생) | 한국어 / English 전환 |
 | 디바이스 토글 (Web / Mobile) | 화면 크기에 맞춰 자동 전환 + 웹에서 '모바일' 미리보기 토글. 모바일은 패널을 접은 채로 시작하고 3D 캠퍼스 전체가 화면에 맞게 보임 |
@@ -75,7 +77,8 @@ src/campus/campus.json 건물 윤곽·이름, 보행 격자(1m), 횡단보도·�
 tools/kakao_roads/     카카오맵 1단계 지도 → 차도·인도·횡단보도·화살표 추출(extract_l1.py)
 tools/osm/             OpenStreetMap 자료 → campus.json / parking.json / ground.jpg 변환기
 src/scene.js          Three.js 3D 캠퍼스, 층 분리, 경로 표시
-src/route.js          길찾기(1m 보행 격자 A*, 횡단보도·배리어 프리·우천 가중치)
+src/route.js          길찾기(1m 보행 격자 A*, 횡단보도·배리어 프리·우천 가중치, 입구·출구 여러 곳 동시 탐색)
+tools/doors/          건물 입구·출구 자료 만들기(로드뷰 확인분 + 지도 보행로 추정)
 src/main.js           화면 동작(탭, 검색, 길찾기·내 위치, 지도)
 src/i18n.js           한국어/영어 문구
 public/               PWA 매니페스트, 서비스워커, 앱 아이콘, 카카오 약도 페이지

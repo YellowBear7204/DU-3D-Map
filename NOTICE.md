@@ -21,6 +21,7 @@
 | 바닥 그림 | public/campus/ground.jpg | 위 OSM 자료로 `tools/osm/build_osm.py`가 직접 그린 그림 (ODbL 파생 자료) |
 | 건물 이름 | tools/osm/names.json → campus.json | 학교 안내·VR 투어·팀 확인으로 정한 지금 이름. OSM 옛 이름은 `osmName`에 남김 |
 | 층수 | roadview.json | 카카오 로드뷰를 사람이 보고 센 숫자 (사진은 쓰지 않음) |
+| 건물 입구·출구 (v0.5.7) | tools/doors/doors_checked.json → src/campus/doors.json | 확인분: 카카오 로드뷰를 보고 문이 보이는 방향(사진 위치·방위각)만 적고, 대구대 VR 캠퍼스 투어(modooground.com) 사진과 대조. 나머지는 카카오맵 지도에서 뽑은 보행로가 건물 벽에 닿는 곳으로 추정. 사진은 저장하거나 쓰지 않음 |
 | 지형 높낮이 | terrain.json | AWS Terrain Tiles (Mapzen). SRTM 등 공개 고도 자료 기반 |
 | 강의실 번호 | rooms.json | 대구대학교 홈페이지 강의시간표 PDF에 나온 건물-강의실 표기 (사실 정보만 옮김) |
 | 건물 안 시설, 층수 일부 | vr_fixes.json | 대구대 VR 캠퍼스 투어의 시설 이름 (사진·영상은 쓰지 않음) |

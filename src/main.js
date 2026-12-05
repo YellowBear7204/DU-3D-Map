@@ -43,6 +43,7 @@ function applyI18n() {
   $('#campusAddr').textContent = nm(CAMPUS.address);
   $('#navHint').textContent = matchMedia('(pointer: coarse)').matches ? t('navHintTouch') : t('navHintMouse');
   scene.setMyLabel(t('me'));
+  scene.setDoorText({ in: t('doorIn'), out: t('doorOut') });
   $('#gpsBtn').title = t('gpsBtn');
   $('#gpsMsg .stop').title = t('gpsStop');
   if (gps.msgKey) gpsMsg(gps.msgKey, gps.msgN);
@@ -88,7 +89,9 @@ function renderExplore() {
       <dt>${t('floors')}</dt><dd>${b.floors}${t('floorUnit')} <span class="est">${t(b.floorsFromVR ? 'floorsVR' : b.floorsFromRooms ? 'floorsRooms' : b.floorsChecked ? 'rvChecked' : 'estimate')}</span></dd>
       <dt>${t('elevator')}</dt><dd>${b.elevator ? t('yes') : t('no')} <span class="est">${t('estimate')}</span></dd>
       <dt>${t('area')}</dt><dd>${Math.round(b.area || 0).toLocaleString()} m²</dd>
+      ${b.doors.length ? `<dt>${t('doorsTitle')}</dt><dd>${t('doorIn')} ${b.doors.filter((d) => d.t === 'in').length} · ${t('doorOut')} ${b.doors.filter((d) => d.t === 'out').length} <span class="est">${t(b.doors.every((d) => d.checked) ? 'doorChecked' : 'doorEst')}</span></dd>` : ''}
     </dl>
+    ${b.doors.length ? `<p class="muted small">${t('doorsNote')}</p>` : ''}
     ${b.facilities ? `<p class="muted">${t('facilities')} <span class="est">${t('vrSrc')}</span></p><p class="facil">${b.facilities.map(esc).join(' · ')}</p>` : ''}
     ${rooms.length ? `<p class="muted">${t('rooms')} · ${state.floor}${t('floorUnit')} <span class="est">${t(planOf(b, state.floor) ? 'roomsPlan' : b.realRooms ? 'roomsReal' : 'estimate')}</span></p><div class="chips">${rooms.map((r) => `<button class="chip" data-room="${r}">${r}</button>`).join('')}</div>` : ''}
     <div class="row"><button class="primary" id="routeHere">${t('routeHere')}</button></div>`;
@@ -183,7 +186,7 @@ $('#gpsBtn').addEventListener('click', () => {
 $('#gpsMsg .stop').addEventListener('click', gpsStop);
 
 // ---------- 길찾기 ----------
-const routeState = store.get('du_route2', { to: NAMED.find((b) => b.ko === '공학5관')?.id ?? NAMED[0].id, floor: 1, barrier: false, rain: false });
+const routeState = store.get('du_route2', { to: NAMED.find((b) => b.ko === '공학5관')?.id ?? NAMED[0].id, floor: 1, barrier: false, rain: false, fast: false });
 routeState.from = 'me'; // 앱을 열 때마다 출발은 '내 위치'
 if (!placeOf(routeState.to)) routeState.to = NAMED[0].id;
 const route = { active: false, waiting: false, at: null };
@@ -212,6 +215,7 @@ function renderRouteForm() {
   $('#rFloor').innerHTML = floorOptions(b, routeState.floor, false);
   $('#rBarrier').checked = routeState.barrier;
   $('#rRain').checked = routeState.rain;
+  $('#rFast').checked = !!routeState.fast;
 }
 function readRouteForm() {
   routeState.from = $('#rFrom').value;
@@ -219,8 +223,9 @@ function readRouteForm() {
   routeState.floor = +$('#rFloor').value || 1;
   routeState.barrier = $('#rBarrier').checked;
   routeState.rain = $('#rRain').checked;
-  const { to, floor, barrier, rain } = routeState;
-  store.set('du_route2', { to, floor, barrier, rain }); // 출발지는 저장하지 않음 (다음에 열면 다시 '내 위치')
+  routeState.fast = $('#rFast').checked;
+  const { to, floor, barrier, rain, fast } = routeState;
+  store.set('du_route2', { to, floor, barrier, rain, fast }); // 출발지는 저장하지 않음 (다음에 열면 다시 '내 위치')
 }
 // quiet: GPS가 움직여서 다시 그릴 때 (카메라는 그대로)
 function runRoute(quiet = false) {
@@ -238,7 +243,7 @@ function runRoute(quiet = false) {
       return null;
     }
   }
-  const r = findRoute(from, routeState.to, { barrierFree: routeState.barrier, rain: routeState.rain, floor: routeState.floor });
+  const r = findRoute(from, routeState.to, { barrierFree: routeState.barrier, rain: routeState.rain, floor: routeState.floor, fast: routeState.fast });
   const out = $('#routeResult');
   route.waiting = false;
   if (!r) { route.active = false; out.innerHTML = `<p class="warn">${t('noRoute')}</p>`; scene.clearRoute(); hideRouteBar(); return null; }
@@ -247,8 +252,12 @@ function runRoute(quiet = false) {
   const floor = r.noElevator ? 1 : routeState.floor;
   if (!quiet) scene.setFocus(routeState.to, floor > 1 ? floor : null, false);
   scene.showRoute(r, floor);
+  scene.showDoorsFor([r.fromB?.id || r.from.id, r.to.id], [r.fromDoor?.id, r.toDoor?.id]);
   if (!quiet) scene.fitPoints(r.pts, homeInset());
-  const steps = `${esc(nm(r.from))} → ${esc(nm(r.to))}`;
+  // 출입구 이름: '공학5관 입구' / '출구', 추정이면 표시
+  const dn = (b, d) => `${esc(nm(b))} ${t(d.t === 'in' ? 'doorIn' : 'doorOut')}${d.checked ? '' : ` <span class="est">${t('doorEst')}</span>`}`;
+  const fromTxt = r.fromDoor ? (r.from.id === 'me' ? `${esc(nm(r.from))} → ${dn(r.fromB, r.fromDoor)}` : dn(r.from, r.fromDoor)) : esc(nm(r.from));
+  const steps = `${fromTxt} → ${r.toDoor ? dn(r.to, r.toDoor) : esc(nm(r.to))}`;
   const away = outsideGate ? gps.last.away : 0;
   showRouteBar(r, floor);
   out.innerHTML = `
@@ -258,11 +267,12 @@ function runRoute(quiet = false) {
       <div><b>${r.minutes}${t('min')}</b><span>${t('time')}</span></div>
       <div><b>${r.outdoor}${t('m')}</b><span>${t('outdoor')}</span></div>
     </div>
+    ${r.from.id === 'me' && r.fromB && r.fromDoor ? `<p class="muted">${esc(t('rFromInside').replace('{b}', nm(r.fromB)).replace('{d}', t(r.fromDoor.t === 'in' ? 'doorIn' : 'doorOut')))}</p>` : ''}
     <p class="steps">${steps}${floor > 1 ? ` → ${floor}${t('floorUnit')}` : ''}</p>
     ${r.noElevator ? `<p class="warn">${t('warnNoElevator')}</p>` : ''}`;
   return r;
 }
-['#rFrom', '#rTo', '#rFloor', '#rBarrier', '#rRain'].forEach((s) => $(s).addEventListener('change', () => { readRouteForm(); if (s === '#rTo') renderRouteForm(); }));
+['#rFrom', '#rTo', '#rFloor', '#rBarrier', '#rRain', '#rFast'].forEach((s) => $(s).addEventListener('change', () => { readRouteForm(); if (s === '#rTo') renderRouteForm(); }));
 $('#rGo').addEventListener('click', () => { readRouteForm(); runRoute(); if (isNarrow() && (route.active || route.waiting)) $('#panel').classList.remove('open'); });
 // 패널을 내렸을 때 화면 위에 보이는 경로 요약 (모바일)
 function showRouteBar(r, floor) {

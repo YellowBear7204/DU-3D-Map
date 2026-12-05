@@ -201,3 +201,10 @@ body.force-mobile .search input { padding: 6px 14px; font-size: 16px; }
 body.force-mobile .checks { display: flex; gap: 16px; }
 body.force-mobile .check .lg { display: none; }
 body.force-mobile .check .sm { display: inline; }
+/* v0.5.7 건물 출입구 이름표 */
+.label.door { pointer-events: none; font-size: 11px; font-weight: 700; padding: 1px 6px; border-radius: 999px; color: #fff; box-shadow: 0 0 0 2px #fff; }
+.label.door.in { background: #16a34a; }
+.label.door.out { background: #f97316; }
+.label.door.est::after { content: ' ?'; opacity: .8; }
+.label.door.used { font-size: 13px; padding: 2px 8px; }
+p.small { font-size: 12px; }
