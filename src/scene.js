@@ -5,6 +5,7 @@ import plansJson from './campus/plans.json';
 const PLANS_META = (n) => plansJson[n];
 import { BUILDINGS, LANDMARKS, PARKING, GATES, GROUND, GRID, roomsOf, planOf, BRIDGES, heightAt, TERRAIN, inCampus } from './data.js';
 import { nm, t } from './i18n.js';
+import { fitPlan } from './planfit.js';
 
 const FLOOR_H = 3.8;
 const LIFT = 14; // 층 분리 시 위층을 들어 올리는 높이
@@ -471,7 +472,21 @@ export class CampusScene {
     const corrW = Math.min(4, Sd * 0.3);
     put(new THREE.Mesh(new THREE.BoxGeometry(L - 2, 0.1, corrW), new THREE.MeshStandardMaterial({ color: '#e2e8f0' })), 0, 0, 0.45);
     const plan = planOf(b, floor);
-    if (plan) { this.buildRealPlan(b, floor, plan, { put, tag, L, Sd, corrW }); return; }
+    if (plan) {
+      // 실제 배치가 있는 건물: 바닥·방을 외접 사각형이 아니라 건물 윤곽 안에 맞춤
+      root.remove(...root.children);
+      const th = -THREE.MathUtils.degToRad(b.rect.a), cs = Math.cos(th), sn = Math.sin(th);
+      const loc = b.poly.map(([x, z]) => {
+        const dx = x - b.rect.c[0], dz = z - b.rect.c[1];
+        const lx = dx * cs - dz * sn, lz = dx * sn + dz * cs;
+        return along ? [lx, lz] : [lz, lx];
+      });
+      const slab = new THREE.Shape(loc.map(([l, s]) => (along ? new THREE.Vector2(l, -s) : new THREE.Vector2(s, -l))));
+      const slabM = new THREE.Mesh(new THREE.ShapeGeometry(slab), new THREE.MeshStandardMaterial({ color: '#f8fafc', side: THREE.DoubleSide }));
+      slabM.rotation.x = -Math.PI / 2; slabM.position.y = 0.4; root.add(slabM);
+      this.buildRealPlan(b, floor, plan, { put, tag, L, Sd, loc });
+      return;
+    }
     const real = roomsOf(b, floor);
     // 학교 시간표에 이 층 강의실이 없으면 번호 없는 방 4칸만 (번호를 지어내지 않음)
     const rooms = real.length ? real : b.realRooms ? ['', '', '', ''] : real;
@@ -499,34 +514,26 @@ export class CampusScene {
     if (b.elevator) coreBox(L / 2 - core / 2 - 1, '#60a5fa', `🛗 ${t('elev')}`);
   }
 
-  // 층별 안내도(plans.json)대로 방 배치: 안내도 가로 위치를 건물 긴 방향에, 위쪽 줄/엘리베이터 쪽 줄을 복도 양옆에
-  buildRealPlan(b, floor, plan, { put, tag, L, Sd, corrW }) {
+  // 층별 안내도(plans.json)대로 방 배치: 안내도 가로 위치를 건물 긴 방향에, 위쪽 줄/엘리베이터 쪽 줄을 복도 양옆에.
+  // 방마다 그 구간의 건물 폭(윤곽 단면)을 재서 복도·방 깊이를 맞추므로 방이 윤곽 밖으로 나가지 않음 (planfit.js)
+  buildRealPlan(b, floor, plan, { put, tag, loc }) {
     const P = (b.names || []).map((n) => PLANS_META(n)).find(Boolean);
-    const X0 = P ? P.x0 : 175, X1 = P ? P.x1 : 1355;
-    // 사용자 확인(2026-12-04): 안내도 좌우는 건물 긴 방향과 반대 → flip
-    const dir = P && P.flip ? -1 : 1;
-    const sx = (x) => dir * ((x - X0) / (X1 - X0) - 0.5) * (L - 1);
-    const depth = Math.max(2, (Sd - corrW) / 2 - 0.6);
     const mats = {
       room: new THREE.MeshStandardMaterial({ color: '#cbd5e1' }),
       lab: new THREE.MeshStandardMaterial({ color: '#bfdbfe' }),
       prof: new THREE.MeshStandardMaterial({ color: '#e9d5ff' }),
       elev: new THREE.MeshStandardMaterial({ color: '#60a5fa' }),
       big: new THREE.MeshStandardMaterial({ color: '#fdba74' }),
+      corr: new THREE.MeshStandardMaterial({ color: '#e2e8f0' }),
     };
-    for (const [rows, side] of [[plan.top, -1], [plan.bottom, 1]]) {
-      for (const [name, num, a, z, kind] of rows) {
-        const len = Math.max(1, Math.abs(sx(z) - sx(a)) - 0.5);
-        const span = kind === 'span';
-        const half = kind === 'outer' || kind === 'inner'; // 같은 쪽 줄을 바깥·안쪽 반씩 (공학5관 1층 강당·5106)
-        const d = span ? Sd - 1 : half ? depth / 2 - 0.2 : depth;
-        const off = half ? (kind === 'outer' ? depth * 0.75 : depth * 0.25) : depth / 2;
-        const mat = kind === 'elev' ? mats.elev : span ? mats.big : /교수$/.test(name) ? mats.prof : num ? mats.lab : mats.room;
-        const m = put(new THREE.Mesh(new THREE.BoxGeometry(len, 2.6, d), mat), (sx(a) + sx(z)) / 2, span ? 0 : side * (corrW / 2 + off + 0.3), 1.7);
-        m.castShadow = true;
-        const text = kind === 'elev' ? `🛗 ${t('elev')}` : num ? `${num}호 ${name}` : name;
-        tag(m, text, 'plan ' + (kind === 'elev' ? 'core' : /교수$/.test(name) ? 'prof' : span ? 'lounge' : ''), 2.5);
-      }
+    for (const r of fitPlan(loc, plan, P)) {
+      const isSpan = r.kind === 'span', lc = (r.l0 + r.l1) / 2;
+      if (r.corr) put(new THREE.Mesh(new THREE.BoxGeometry(r.l1 - r.l0 + 0.5, 0.1, r.corr[1] - r.corr[0]), mats.corr), lc, (r.corr[0] + r.corr[1]) / 2, 0.45);
+      const mat = r.kind === 'elev' ? mats.elev : isSpan ? mats.big : /교수$/.test(r.name) ? mats.prof : r.num ? mats.lab : mats.room;
+      const m = put(new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.6, r.l1 - r.l0), 2.6, Math.max(0.6, r.s1 - r.s0)), mat), lc, (r.s0 + r.s1) / 2, 1.7);
+      m.castShadow = true;
+      const text = r.kind === 'elev' ? `🛗 ${t('elev')}` : r.num ? `${r.num}호 ${r.name}` : r.name;
+      tag(m, text, 'plan ' + (r.kind === 'elev' ? 'core' : /교수$/.test(r.name) ? 'prof' : isSpan ? 'lounge' : ''), 2.5);
     }
   }
 
