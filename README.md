@@ -1,4 +1,4 @@
-# 대구대학교 3D맵 (v0.5.5)
+# 대구대학교 3D맵 (v0.5.6)
 
 > **대구대학교 공식 앱이 아닌** 컴퓨터정보공학부 학생 팀의 학습용 프로젝트입니다. 출처와 라이선스는 [NOTICE.md](NOTICE.md)를 보세요.
 
@@ -6,7 +6,7 @@
 팀 기획서 「대구대학교 3D 맵 시스템」의 기능 중 웹/앱 1차 버전으로 만들 수 있는 부분을 구현했습니다.
 
 - 🌐 **웹 사이트**: https://yellowbear7204.github.io/DU-3D-Map/
-- 📱 **안드로이드 APK**: [Releases › v0.5.5](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/v0.5.5) 또는 [latest](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/latest)에서 `DU-3D-Map.apk` 다운로드
+- 📱 **안드로이드 APK**: [Releases › v0.5.6](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/v0.5.6) 또는 [latest](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/latest)에서 `DU-3D-Map.apk` 다운로드
 - `main`에 커밋하면 GitHub Actions(`.github/workflows/deploy.yml`)가 웹 사이트를 다시 배포하고 APK를 새로 만듭니다.
 
 ## 구현된 기능 (기획서 대응)
@@ -18,10 +18,9 @@
 | 층별 분리 조작 | 층을 고르면 위층이 들어 올려지고 해당 층 평면(강의실·계단·엘리베이터·라운지)이 보임 |
 | 배리어 프리 동선 | 잔디·비포장 구간을 피하고 엘리베이터로 안내(계단 위치 데이터는 아직 없음) |
 | 재학생 지름길 DB / 우천 모드 | 지도에서 뽑은 실제 길 위로 길찾기(A*), 우천 시 건물 내부 통과를 우선, 야외 구간 거리 표시 |
-| 시간표 연동 동선 | 시간표 입력 → 오늘 다음 수업 강의실까지 경로·소요 시간·지각 여부 |
-| 실시간 라운지 혼잡도 제보 | 여유/보통/혼잡 제보, 3D 지도 건물 라벨에 색 점 표시 |
+| 내 위치에서 길찾기 | 출발 기본값이 '내 위치'(기기 GPS). 경로 찾기를 누르면 위치를 받아 바로 경로를 그리고, 10m 넘게 움직이면 다시 그림. 캠퍼스 밖이면 가장 가까운 출입구부터 안내 |
 | 다국어 (유학생) | 한국어 / English 전환 |
-| 디바이스 토글 (Web / Mobile) | 화면 크기에 맞춰 자동 전환 + 웹에서 '모바일' 미리보기 토글 |
+| 디바이스 토글 (Web / Mobile) | 화면 크기에 맞춰 자동 전환 + 웹에서 '모바일' 미리보기 토글. 모바일은 패널을 접은 채로 시작하고 3D 캠퍼스 전체가 화면에 맞게 보임 |
 | 검색 | 건물 이름, 건물+강의실(예: `공학7관 301`) |
 | 실제 지도 | 카카오맵 '지도 퍼가기' 공식 약도를 격리된 iframe으로 표시 |
 | 모바일 앱 | PWA(홈 화면 설치·오프라인) + Capacitor 안드로이드 프로젝트(`android/`) |
@@ -76,7 +75,7 @@ src/campus/campus.json OSM에서 만든 건물 윤곽·이름·길찾기 격자
 tools/osm/             OpenStreetMap 자료 → campus.json / parking.json / ground.jpg 변환기
 src/scene.js          Three.js 3D 캠퍼스, 층 분리, 경로 표시
 src/route.js          길찾기(격자 A*, 배리어 프리·우천 가중치)
-src/main.js           화면 동작(탭, 검색, 시간표, 라운지, 지도)
+src/main.js           화면 동작(탭, 검색, 길찾기·내 위치, 지도)
 src/i18n.js           한국어/영어 문구
 public/               PWA 매니페스트, 서비스워커, 앱 아이콘, 카카오 약도 페이지
 android/              Capacitor 안드로이드 프로젝트
@@ -85,6 +84,5 @@ android/              Capacitor 안드로이드 프로젝트
 ## 다음 단계 (기획서 기준, 아직 미구현)
 
 1. 미확인 건물 이름, 실제 층수, 층별 평면도 입력 (거리뷰·현장 확인)
-2. 서버(Node.js + 공간 DB)로 라운지 제보·시간표를 여러 사용자와 공유 — 지금은 각 기기에만 저장
-3. 실내 위치 측위(VPS)·AR 화살표 안내 — 카메라와 네이티브 기능이 필요해 앱 단계에서 추가
-4. AI 기능(도면 → 3D 자동 변환, 다국어 챗봇)
+2. 실내 위치 측위(VPS)·AR 화살표 안내 — 카메라와 네이티브 기능이 필요해 앱 단계에서 추가
+3. AI 기능(도면 → 3D 자동 변환, 다국어 챗봇)

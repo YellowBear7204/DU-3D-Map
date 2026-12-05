@@ -6,7 +6,7 @@
   <meta name="referrer" content="strict-origin-when-cross-origin" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <meta name="theme-color" content="#0f1b33" />
-  <meta name="description" content="대구대학교 경산캠퍼스 3D 지도 · 건물/층 안내, 배리어 프리·우천 경로, 시간표 연동, 라운지 혼잡도" />
+  <meta name="description" content="대구대학교 경산캠퍼스 3D 지도 · 건물/층 안내, 내 위치에서 출발하는 길찾기, 배리어 프리·우천 경로" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
   <link rel="apple-touch-icon" href="./icons/icon-192.png" />
@@ -48,16 +48,15 @@
         </div>
         <div id="gpsMsg" class="gpsmsg" hidden><span class="txt"></span><button type="button" class="stop">✕</button></div>
         <div id="navHint" class="navhint"></div>
+        <div id="routeBar" class="routebar" hidden><button type="button" class="txt"></button><button type="button" class="stop" aria-label="경로 지우기">✕</button></div>
         <div class="est-note"><span class="est" data-i18n="estimate"></span> <span data-i18n="estimateNote"></span></div>
       </div>
 
-      <aside id="panel" class="open">
+      <aside id="panel">
         <button id="grab" aria-label="panel"><span></span></button>
         <nav class="tabs">
           <button data-tab="explore" data-i18n="tabExplore"></button>
           <button data-tab="route" data-i18n="tabRoute"></button>
-          <button data-tab="timetable" data-i18n="tabTimetable"></button>
-          <button data-tab="lounge" data-i18n="tabLounge"></button>
         </nav>
 
         <section data-pane="explore">
@@ -74,36 +73,14 @@
             <label><span data-i18n="to"></span><select id="rTo"></select></label>
             <label><span data-i18n="toFloor"></span><select id="rFloor"></select></label>
           </div>
-          <label class="check"><input type="checkbox" id="rBarrier" /> <span data-i18n="optBarrier"></span></label>
-          <label class="check"><input type="checkbox" id="rRain" /> <span data-i18n="optRain"></span></label>
+          <div class="checks">
+            <label class="check"><input type="checkbox" id="rBarrier" /> <span class="lg" data-i18n="optBarrier"></span><span class="sm" data-i18n="optBarrierS"></span></label>
+            <label class="check"><input type="checkbox" id="rRain" /> <span class="lg" data-i18n="optRain"></span><span class="sm" data-i18n="optRainS"></span></label>
+          </div>
           <button id="rGo" class="primary" data-i18n="go"></button>
           <div id="routeResult"></div>
         </section>
 
-        <section data-pane="timetable" hidden>
-          <h3 data-i18n="ttTitle"></h3>
-          <p class="muted" data-i18n="ttHint"></p>
-          <div class="two">
-            <label><span data-i18n="ttName"></span><input id="ttName" maxlength="40" /></label>
-            <label><span data-i18n="ttDay"></span><select id="ttDay"></select></label>
-          </div>
-          <div class="two">
-            <label><span data-i18n="ttStart"></span><input id="ttStart" type="time" /></label>
-            <label><span data-i18n="ttRoom"></span><input id="ttRoom" maxlength="10" placeholder="301" /></label>
-          </div>
-          <label><span data-i18n="ttBuilding"></span><select id="ttBuilding"></select></label>
-          <button id="ttAdd" data-i18n="ttAdd"></button>
-          <ul id="ttList" class="list"></ul>
-          <label><span data-i18n="ttFrom"></span><select id="ttFrom"></select></label>
-          <button id="ttNext" class="primary" data-i18n="ttNext"></button>
-          <div id="ttResult"></div>
-        </section>
-
-        <section data-pane="lounge" hidden>
-          <h3 data-i18n="lgTitle"></h3>
-          <p class="muted" data-i18n="lgHint"></p>
-          <ul id="loungeList" class="list lounge"></ul>
-        </section>
       </aside>
     </main>
   </div>

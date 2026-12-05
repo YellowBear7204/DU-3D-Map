@@ -46,7 +46,7 @@ export const toLocal = (lat, lon) => ({ x: (lon - campus.origin.lon) * MLON, z: 
 export { distToBoundary };
 const nearCampus = (x, z, m) => inCampus(x, z) || distToBoundary(x, z) <= m;
 // GPS 내 위치 (길찾기 출발지로도 씀)
-export const ME = { id: 'me', ko: '내 위치 (GPS)', en: 'My location (GPS)', x: null, z: null, floors: 1 };
+export const ME = { id: 'me', ko: '내 위치', en: 'My location', x: null, z: null, floors: 1 };
 
 // 1단계 분류
 export const COLLEGES = [

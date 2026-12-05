@@ -189,7 +189,7 @@ export class CampusScene {
       if (b.named) {
         const el = document.createElement('div');
         el.className = 'label building';
-        el.innerHTML = `<span class="dot"></span><span class="txt"></span>`;
+        el.innerHTML = `<span class="txt"></span>`;
         el.addEventListener('click', (e) => { e.stopPropagation(); this.onPick?.(b.id); });
         label = new CSS2DObject(el);
         label.position.set(b.x, b.floors * FLOOR_H + 8, b.z);
@@ -307,17 +307,6 @@ export class CampusScene {
     if (this.focus.floor) this.setFocus(this.focus.building, this.focus.floor, false);
   }
 
-  setLoungeLevels(levels) {
-    const colors = ['#22c55e', '#f59e0b', '#ef4444'];
-    for (const { b, label } of this.buildings.values()) {
-      if (!label) continue;
-      const lv = levels[b.id];
-      const dot = label.element.querySelector('.dot');
-      dot.style.display = lv === undefined ? 'none' : 'inline-block';
-      if (lv !== undefined) dot.style.background = colors[lv];
-    }
-  }
-
   bindPicking() {
     const el = this.renderer.domElement;
     let down = null;
@@ -399,15 +388,87 @@ export class CampusScene {
     const aspect = this.camera.aspect || 1;
     if (aspect < 1) distance *= Math.min(2, 1 / aspect) * 0.9;
     const to = target.clone().add(dir.clone().multiplyScalar(distance));
+    // 모바일: 아래 패널이 가리는 만큼 대상이 위쪽(보이는 영역 가운데)에 오도록 시선 중심을 카메라 쪽으로 당김
+    const inset = this.insetFn?.() || 0, h = this.container.clientHeight || 1;
+    if (inset > 0) {
+      const fwd = dir.clone().setY(0);
+      const elev = Math.max(0.3, Math.asin(Math.min(1, dir.y / dir.length())));
+      if (fwd.lengthSq() > 1e-6) {
+        const k = (Math.min(inset, h * 0.6) / h) * distance * Math.tan((this.camera.fov * Math.PI) / 360) / Math.sin(elev);
+        fwd.normalize().multiplyScalar(k);
+        target = target.clone().add(fwd); to.add(fwd);
+      }
+    }
     this.anim = { t: 0, fromPos: this.camera.position.clone(), fromTgt: this.controls.target.clone(), toPos: to, toTgt: target.clone() };
   }
 
-  goHome() {
+  // 처음 화면: 캠퍼스 건물 전체가 화면(아래 inset px는 모바일 패널이 가리는 부분)에 들어오게 맞춤
+  goHome(inset = 0, instant = false) {
     this.setFocus(null, null);
-    const aspect = this.camera.aspect || 1;
-    const pos = this.home.pos.clone();
-    if (aspect < 1) pos.sub(this.home.target).multiplyScalar(1.6).add(this.home.target);
-    this.anim = { t: 0, fromPos: this.camera.position.clone(), fromTgt: this.controls.target.clone(), toPos: pos, toTgt: this.home.target.clone() };
+    if (!this.campusPts) {
+      this.campusPts = [];
+      for (const b of BUILDINGS) {
+        if (!b.named && (b.area || 0) < 400) continue;
+        const hw = (b.rect?.w || 20) / 2, hd = (b.rect?.d || 20) / 2, y = (b.base || 0) + b.floors * FLOOR_H;
+        for (const [dx, dz] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) this.campusPts.push(new THREE.Vector3(b.x + dx, y, b.z + dz));
+      }
+    }
+    // 세로 화면(휴대폰)은 조금 더 위에서 내려다봐서 남북으로 긴 화면을 잘 씀
+    const dir = (this.camera.aspect || 1) < 1 ? new THREE.Vector3(0.02, 1, 0.62) : this.home.pos.clone().sub(this.home.target);
+    this.fitTo(this.campusPts, dir, inset, instant, 0.94);
+  }
+
+  // 경로 전체가 보이게 (현재 보는 방향 유지)
+  fitPoints(pts2d, inset = 0) {
+    const pts = pts2d.map(([x, z]) => new THREE.Vector3(x, heightAt(x, z) + 20, z));
+    const dir = new THREE.Vector3().subVectors(this.camera.position, this.controls.target);
+    if (dir.y < dir.length() * 0.5) dir.setY(dir.length() * 0.9); // 너무 누운 시점이면 조금 세움
+    this.fitTo(pts, dir, inset, false, 0.8, 160);
+  }
+
+  // pts가 화면 안(margin 비율)에 들어오는 카메라 위치를 계산해 그쪽으로 이동
+  fitTo(pts, dir, inset, instant, margin, minDist = 60) {
+    const w = this.container.clientWidth || 1, h = this.container.clientHeight || 1;
+    const cam = this.camera.clone();
+    cam.aspect = w / h; cam.updateProjectionMatrix();
+    dir = dir.clone().normalize();
+    const yTop = 1, yBot = -1 + (2 * Math.min(inset, h * 0.6)) / h; // 보이는 세로 범위 (NDC)
+    const yMid = (yTop + yBot) / 2, yHalf = (yTop - yBot) / 2;
+    const c = new THREE.Vector3();
+    pts.forEach((p) => c.add(p)); c.divideScalar(pts.length); c.y = 0;
+    const tgt = c.clone();
+    const ndc = new THREE.Vector3();
+    const fits = (d) => {
+      cam.position.copy(tgt).addScaledVector(dir, d); cam.lookAt(tgt); cam.updateMatrixWorld();
+      let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+      for (const p of pts) {
+        ndc.copy(p).project(cam);
+        if (ndc.z > 1) return null;
+        x0 = Math.min(x0, ndc.x); x1 = Math.max(x1, ndc.x); y0 = Math.min(y0, ndc.y); y1 = Math.max(y1, ndc.y);
+      }
+      return { x0, x1, y0, y1, ok: Math.max(-x0, x1) <= margin && y1 - yMid <= yHalf * margin && yMid - y0 <= yHalf * margin };
+    };
+    let d = minDist;
+    for (let it = 0; it < 4; it++) {
+      // 거리: 들어올 때까지 늘린 뒤 이분 탐색
+      let lo = minDist, hi = minDist;
+      for (let r = fits(hi); !(r && r.ok) && hi < 6000; r = fits(hi)) hi *= 1.4;
+      for (let k = 0; k < 18; k++) { const m = (lo + hi) / 2; const r = fits(m); if (r && r.ok) hi = m; else lo = m; }
+      d = Math.min(hi, 6000);
+      // 투영된 범위의 가운데가 보이는 영역 가운데로 오게 목표점을 옮김
+      const r = fits(d);
+      if (!r) break;
+      const dx = (r.x0 + r.x1) / 2, dy = (r.y0 + r.y1) / 2 - yMid;
+      if (Math.abs(dx) < 0.01 && Math.abs(dy) < 0.01) break;
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(dx, dy), cam);
+      const hit = new THREE.Vector3();
+      if (!ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), 0), hit)) break;
+      tgt.copy(hit);
+    }
+    const pos = tgt.clone().addScaledVector(dir, d);
+    if (instant) { this.anim = null; this.camera.position.copy(pos); this.controls.target.copy(tgt); this.controls.update(); return; }
+    this.anim = { t: 0, fromPos: this.camera.position.clone(), fromTgt: this.controls.target.clone(), toPos: pos, toTgt: tgt };
   }
 
   // 층 평면 지우기: CSS2D 이름표(강의실 번호)는 장면에서 빼도 글자 요소가 화면에 남으므로 직접 지움
