@@ -26,7 +26,7 @@
 | 실제 지도 | 카카오맵 '지도 퍼가기' 공식 약도를 격리된 iframe으로 표시 |
 | 모바일 앱 | PWA(홈 화면 설치·오프라인) + Capacitor 안드로이드 프로젝트(`android/`) |
 
-## 캠퍼스 데이터 (v0.5.4)
+## 캠퍼스 데이터 (v0.5.5)
 
 - **건물 윤곽**: 사용자 결정으로 카카오맵 지도 화면(2단계 확대)의 건물 모양을 그대로 따라 그렸습니다(`tools/osm/kakao_trace.json`, 지도 © Kakao, NOTICE 참고). 이름·층수는 아래 자료를 따릅니다.
 - **길·운동장·물·숲·주차장**: OpenStreetMap(© OpenStreetMap 기여자, ODbL) 자료(`tools/osm/osm_campus.txt`)를 `tools/osm/build_osm.py`로 변환합니다. 바닥 그림(`public/campus/ground.jpg`)도 이 자료로 직접 그립니다. 건물 105곳(이름 79곳, 지도에서 나뉜 부분 포함). 공학7관·공학5관은 사용자가 준 카카오맵 캡처 윤곽을 따라 그렸습니다.
