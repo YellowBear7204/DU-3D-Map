@@ -128,6 +128,8 @@ else:
             if n.get(k): b[k] = n[k]
         if n.get('floors'): b['f']['t']['lv'] = str(n['floors'])  # 로드뷰로 센 층수(이름 없는 건물용)
 
+REPL = {e['replaces'] for e in EXTRA if e.get('replaces')}  # 사용자 요청으로 윤곽을 바꾼 OSM 건물
+blds = [b for b in blds if b['f']['id'] not in REPL]
 for e in EXTRA:
     p = Polygon(e['poly']).buffer(0)
     blds.append({'f': {'id': 'X:' + (e.get('id') or e['name']), 't': {'lv': str(e['floors'])}}, 'p': p, 'name': e['name'] or None, 'aliases': e.get('aliases', []), 'extra': True, **({'partOf': e['partOf']} if e.get('partOf') else {})})
