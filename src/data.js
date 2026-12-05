@@ -70,26 +70,23 @@ const RULES = [
   ['온실', 'agri'], ['마사', 'agri'], ['돈사', 'agri'], ['계사', 'agri'], ['농장', 'agri'], ['사육장', 'agri'], ['스마트팜', 'agri'], ['사회과학', 'soc'], ['문천관', 'edu'], ['점자도서관', 'edu'], ['유치원', 'edu'],
 ];
 const EN = {
-  'DGB평생교육관': 'DGB Lifelong Education Hall', '검도관': 'Kendo Hall', '경영2관': 'Business Hall 2', '경영대학 강당동': 'Business College Auditorium', '계사': 'Poultry House', '공공인재관': 'Public Talent Hall',
+  'DGB평생교육관': 'DGB Lifelong Education Hall', '검도관': 'Kendo Hall', '경영2관': 'Business Hall 2', '경영대학 강당동': 'Business College Auditorium', '공공인재관': 'Public Talent Hall',
   '공동훈련센터': 'Joint Training Center', 'AZIT메이커스페이스': 'AZIT Makerspace', '공학1관': 'Engineering Hall 1', '공학2관': 'Engineering Hall 2', '공학3관': 'Engineering Hall 3', '공학7관': 'Engineering Hall 7', '공학8관': 'Engineering Hall 8',
-  '교수연구동': 'Faculty Research Bldg', '국제관': 'International Hall', '기술창업HUB센터': 'Tech Startup HUB', '농장관리사': 'Farm Office', '대구사이버대학교 본교': 'Daegu Cyber University', '돈사': 'Pig House',
+  '교수연구동': 'Faculty Research Bldg', '국제관': 'International Hall', '기술창업HUB센터': 'Tech Startup HUB', '농장관리사': 'Farm Office', '대구사이버대학교 본교': 'Daegu Cyber University',
   '디자인예술2관': 'Design & Arts Hall 2', '디자인예술3관': 'Design & Arts Hall 3', '디자인예술5관': 'Design & Arts Hall 5', '마사': 'Stable', '문천관': 'Muncheon Hall', '물류센터': 'Logistics Center', '보건진료소': 'Health Clinic',
   '사범2관': 'Education Hall 2', '사범3관': 'Education Hall 3', '생명과학1관': 'Life Sciences Hall 1', '생명과학2관': 'Life Sciences Hall 2', '생명과학5관': 'Life Sciences Hall 5', '생명과학6관': 'Life Sciences Hall 6',
   '신애6호관': 'Sinae Dormitory 6', '신애학사1호관': 'Sinae Dormitory 1', '신애학사2호관': 'Sinae Dormitory 2', '신애학사3호관': 'Sinae Dormitory 3', '신애학사5호관': 'Sinae Dormitory 5', '신애학사7호관': 'Sinae Dormitory 7',
   '실험동물사육장': 'Lab Animal Facility', '씨름관': 'Ssireum Hall', '양액재배온실': 'Hydroponic Greenhouse', '에이스라운지': 'ACE Lounge', '영광유치원': 'Yeonggwang Kindergarten', '인문2관': 'Humanities Hall 2', '인문3관': 'Humanities Hall 3',
   '입지학사1호관': 'Ipji Dormitory 1', '입지학사2호관': 'Ipji Dormitory 2', '입지학사3호관': 'Ipji Dormitory 3', '입지학사5호관': 'Ipji Dormitory 5', '입지6호관': 'Ipji Dormitory 6', '장애학생지원센터': 'Disability Support Center',
   '재활과학2관': 'Rehabilitation Sciences Hall 2', '재활과학대학': 'College of Rehabilitation Sciences', '점자도서관': 'Braille Library', '중앙기기원': 'Central Instrument Facility', '창업보육센터2호관': 'Startup Incubation Center 2',
-  '창파도서관(중앙도서관)': 'Changpa Library (Central)', '체육관': 'Gymnasium', '학생군사교육관': 'ROTC Hall', '화훼온실': 'Flower Greenhouse', '진로취업관': 'Career Center', 'AZIT메이커스페이스': 'AZIT Makerspace', 'HACCP교육원': 'HACCP Education Center',
-  '수상레저스포츠센터': 'Water Leisure Sports Center', '스마트팜교육센터': 'Smart Farm Education Center', '제1운동장': 'Field 1', '제2운동장': 'Field 2', '제3운동장': 'Field 3', '풋살경기장': 'Futsal Field', '풋살장': 'Futsal Court',
-  '테니스장1': 'Tennis Court 1', '테니스장2': 'Tennis Court 2', '테니스장3': 'Tennis Court 3', '테니스장4': 'Tennis Court 4', '농구장': 'Basketball Court', '농구장1': 'Basketball Court 1', '농구장2': 'Basketball Court 2',
-  '자유광장': 'Freedom Plaza', '빛광장': 'Light Plaza', '야외공연장': 'Outdoor Stage', '비호동산유아숲체험원': 'Biho Forest Experience Center', '서문': 'West Gate', '시내버스 정차장': 'City Bus Stop', '남쪽 입구(대구대로)': 'South Entrance (Daegudae-ro)',
-  '골프연습장': 'Golf Practice Range', '입지학사 2호관': 'Ipji Dormitory 2', '신애학사 7호관': 'Sinae Dormitory 7', '평생교육관': 'Lifelong Education Hall',
+  '창파도서관(중앙도서관)': 'Changpa Library (Central)', '체육관': 'Gymnasium', '학생군사교육관': 'ROTC Hall', '화훼온실': 'Flower Greenhouse', '진로취업관': 'Career Center', 'HACCP교육원': 'HACCP Education Center',
+  '테니스장1': 'Tennis Court 1', '테니스장2': 'Tennis Court 2', '테니스장3': 'Tennis Court 3', '농구장1': 'Basketball Court 1', '농구장2': 'Basketball Court 2',
+  '서문': 'West Gate',
   '성산홀': 'Seongsan Hall', '생명과학3관': 'Life Sciences Hall 3', '디자인예술1관': 'Design & Arts Hall 1', '웅지관': 'Ungji Hall',
   '경영1관': 'Business Hall 1', '사회과학1관': 'Social Sciences Hall 1', '사범1관': 'Education Hall 1', '재활과학1관': 'Rehabilitation Sciences Hall 1',
-  '공학5관': 'Engineering Hall 5', '창업보육센터 2호관': 'Startup Incubation Center 2', '교수학습지원관': 'Teaching & Learning Support Hall',
-  '디자인예술대학 5호관': 'Design & Arts Hall 5', '인문1관': 'Humanities Hall 1', '산학협력단': 'Industry-Academic Cooperation', '행복기숙사': 'Haengbok Dormitory',
-  '야구장': 'Baseball Field', '비호동산': 'Biho Hill', '사랑광장': 'Sarang Plaza', '상림못': 'Sangnim Pond', '연지': 'Yeonji Pond', '축구장': 'Soccer Field',
-  '늘푸른테마공원': 'Neulpureun Theme Park', '대구대학교(대표 위치)': 'Daegu University (map pin)', '정문': 'Main Gate', '서쪽 입구': 'West Entrance', '동쪽 입구': 'East Entrance',
+  '공학5관': 'Engineering Hall 5', '교수학습지원관': 'Teaching & Learning Support Hall',
+  '인문1관': 'Humanities Hall 1', '산학협력단': 'Industry-Academic Cooperation', '행복기숙사': 'Haengbok Dormitory',
+  '정문': 'Main Gate',
 };
 const COLORS = { agri: '#a3a35a', main: '#2f6fd6', eng: '#f59e0b', design: '#d946ef', hum: '#10b981', soc: '#14b8a6', biz: '#06b6d4', edu: '#ec4899', reh: '#e11d48', sci: '#84cc16', dorm: '#94a3b8', sport: '#64748b', unknown: '#a8b3c4' };
 
@@ -113,13 +110,7 @@ const baseOf = (b) => Math.min(rawHeight(b.c[0], b.c[1]), ...b.poly.map(([x, z])
 function roomFloor(r) { return +(r.length === 4 ? r[1] : r[0]); }
 let unnamed = 0;
 const isHall = (n) => /관$|관\)$/.test(n);
-// VR 캠퍼스 투어로 확인한 이름·별칭 (vr_fixes.json, 이전 판 건물 번호 기준이라 지금은 이름 매칭에만 쓰임)
-const fixB = (b) => {
-  const name = vrFix.names[b.id], extra = vrFix.aliases[b.id];
-  if (!name && !extra) return b;
-  return { ...b, name: name ?? b.name, partOf: name ? undefined : b.partOf, aliases: [...(b.aliases || []), ...(extra || [])] };
-};
-export const BUILDINGS = campus.buildings.map(fixB).filter((b) => inCampus(b.c[0], b.c[1])).map((b) => {
+export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])).map((b) => {
   const all = b.name ? [b.name, ...b.aliases].sort((x, y) => isHall(y) - isHall(x)) : [];
   // partOf: 지도 이름표 글자에 갈려 따로 잡힌 같은 건물의 한 조각 → 그 건물의 층수·색을 따름
   const key = all.length ? all : b.partOf ? [b.partOf] : [];
@@ -141,7 +132,6 @@ export const BUILDINGS = campus.buildings.map(fixB).filter((b) => inCampus(b.c[0
     part: !!b.partOf,
     names: all,
     named: all.length > 0,
-    synthetic: b.synthetic,
     field: false,
     college,
     color: COLORS[college],

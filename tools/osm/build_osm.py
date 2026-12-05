@@ -156,7 +156,7 @@ for i, b in enumerate(sorted(blds, key=lambda b: (b['p'].centroid.x, b['p'].cent
     lv = b['f']['t'].get('lv')
     fl = int(lv) if lv and lv.isdigit() else 5
     if 'br' in b['f']['t']: fl = 1  # 정문 구조물
-    o = {'id': 'o%03d' % i, 'osm': b['f']['id'], 'name': b['name'], 'synthetic': False, 'aliases': b['aliases'], 'floors': fl,
+    o = {'id': 'o%03d' % i, 'osm': b['f']['id'], 'name': b['name'], 'aliases': b['aliases'], 'floors': fl,
          'poly': ring, 'c': [round(p.centroid.x, 1), round(p.centroid.y, 1)],
          'rect': {'c': [round(rx, 1), round(rz, 1)], 'w': round(rw, 1), 'd': round(rd, 1), 'a': round(float(ang), 1)}, 'area': round(p.area)}
     if b.get('osmName'): o['osmName'] = b['osmName']

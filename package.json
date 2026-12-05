@@ -1,6 +1,6 @@
 {
   "name": "du-3d-map",
-  "version": "0.5.3",
+  "version": "0.5.4",
   "description": "대구대학교 경산캠퍼스 3D맵 (웹 + PWA + Capacitor 앱)",
   "scripts": {
     "dev": "vite --host",
@@ -14,7 +14,6 @@
   "license": "ISC",
   "dependencies": {
     "@capacitor/core": "^7.6.11",
-    "leaflet": "^1.9.4",
     "three": "^0.187.0"
   },
   "devDependencies": {

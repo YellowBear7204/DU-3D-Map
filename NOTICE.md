@@ -8,7 +8,6 @@
 | three.js | 3D 화면 | MIT |
 | Capacitor (@capacitor/core, cli, android, ios) | 안드로이드 앱 | MIT |
 | Vite | 빌드 도구 (앱에 들어가지 않음) | MIT |
-| Leaflet | v0.4까지 실제 지도. v0.5 앱에서는 쓰지 않음 | BSD-2-Clause |
 
 ## 지도·자료 출처
 | 자료 | 파일 | 출처 |
