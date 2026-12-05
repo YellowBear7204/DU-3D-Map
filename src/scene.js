@@ -3,11 +3,21 @@ import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
 import plansJson from './campus/plans.json';
 const PLANS_META = (n) => plansJson[n];
-import { BUILDINGS, LANDMARKS, PARKING, GATES, GROUND, GRID, roomsOf, planOf, BRIDGES, heightAt, TERRAIN, inCampus } from './data.js';
+import { BUILDINGS, LANDMARKS, PARKING, GATES, GROUND, GRID, MARKS, roomsOf, planOf, BRIDGES, heightAt, TERRAIN, inCampus } from './data.js';
 import { nm, t } from './i18n.js';
 import { fitPlan } from './planfit.js';
 
 const FLOOR_H = 3.8;
+// 바닥에 눕힌 화살표 모양 (길이 4, +x 방향). shaft=true면 노면 화살표(꼬리 있음), false면 경로 위 갈매기 모양
+function arrowShapeGeo(shaft) {
+  const sh = new THREE.Shape();
+  if (shaft) {
+    sh.moveTo(2, 0); sh.lineTo(0.4, 1); sh.lineTo(0.4, 0.35); sh.lineTo(-2, 0.35); sh.lineTo(-2, -0.35); sh.lineTo(0.4, -0.35); sh.lineTo(0.4, -1); sh.lineTo(2, 0);
+  } else {
+    sh.moveTo(2, 0); sh.lineTo(-1.2, 2); sh.lineTo(-0.4, 0); sh.lineTo(-1.2, -2); sh.lineTo(2, 0);
+  }
+  return new THREE.ShapeGeometry(sh).rotateX(-Math.PI / 2);
+}
 const LIFT = 14; // 층 분리 시 위층을 들어 올리는 높이
 
 // 창문 무늬(1층 = 창문 한 줄, 가로 6m 반복)
@@ -83,6 +93,7 @@ export class CampusScene {
     this.buildBuildings();
     // 나무 모양은 사용자 요청으로 그리지 않음 (2026-12-04)
     this.buildMarkers();
+    this.buildRoadMarks();
     this.routeGroup = new THREE.Group();
     this.planGroup = new THREE.Group();
     s.add(this.routeGroup, this.planGroup);
@@ -99,7 +110,7 @@ export class CampusScene {
     base.rotation.x = -Math.PI / 2;
     base.position.y = -0.2;
     this.scene.add(base);
-    const tex = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'campus/ground.jpg?v=osm-20261204');
+    const tex = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'campus/ground.jpg?v=kakao-roads-20261205');
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
     // 지형: 5m 격자 삼각형 중 파란 선(캠퍼스 범위) 안에 있는 것만 그림. 선 자체는 그리지 않음
@@ -282,6 +293,34 @@ export class CampusScene {
     });
     leaves.castShadow = true;
     this.scene.add(trunks, leaves);
+  }
+
+  // 횡단보도 줄무늬·노면 화살표 (카카오맵 지도에서 뽑은 위치). 바닥 그림(0.5m)보다 또렷하게 평면 도형으로 그림
+  buildRoadMarks() {
+    const mat = new THREE.MeshStandardMaterial({ color: '#f8fafc', polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    const stripes = MARKS.crosswalks.flatMap((c) => c.stripes);
+    if (stripes.length) {
+      const geo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+      const inst = new THREE.InstancedMesh(geo, mat, stripes.length);
+      const m = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0);
+      stripes.forEach(([x, z, len, wid, a], i) => {
+        q.setFromAxisAngle(up, -a);
+        m.compose(new THREE.Vector3(x, heightAt(x, z) + 0.3, z), q, new THREE.Vector3(len, 1, wid));
+        inst.setMatrixAt(i, m);
+      });
+      inst.receiveShadow = true;
+      this.scene.add(inst);
+    }
+    const arrowGeo = arrowShapeGeo(true);
+    for (const a of MARKS.arrows) {
+      const mesh = new THREE.Mesh(arrowGeo, mat);
+      const [x, z] = a.p;
+      mesh.position.set(x, heightAt(x, z) + 0.3, z);
+      mesh.rotation.y = Math.atan2(-Math.sin(a.dir), Math.cos(a.dir));
+      mesh.scale.setScalar(a.len / 4);
+      mesh.receiveShadow = true;
+      this.scene.add(mesh);
+    }
   }
 
   buildMarkers() {
@@ -605,23 +644,39 @@ export class CampusScene {
     const path = new THREE.CurvePath();
     for (let i = 0; i < pts.length - 1; i++) if (pts[i].distanceTo(pts[i + 1]) > 0.01) path.add(new THREE.LineCurve3(pts[i], pts[i + 1]));
     if (floor > 1) path.add(new THREE.LineCurve3(last, last.clone().setY((route.to.base ?? last.y - 1.5) + (floor - 1) * FLOOR_H + 1.5)));
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(path, Math.max(60, pts.length * 6), 2.2, 8, false), new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#7f1d1d' }));
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(path, Math.max(60, pts.length * 6), 2.1, 8, false), new THREE.MeshStandardMaterial({ color: '#2563eb', emissive: '#1e3a8a', emissiveIntensity: 0.5 }));
     this.routeGroup.add(tube);
-    const start = new THREE.Mesh(new THREE.SphereGeometry(6, 20, 16), new THREE.MeshStandardMaterial({ color: '#22c55e', emissive: '#14532d' }));
+    // 가는 방향 화살표: 선 위에 약 14m마다 (출발 → 도착)
+    const chevGeo = arrowShapeGeo(false);
+    const chevMat = new THREE.MeshBasicMaterial({ color: '#ffffff', side: THREE.DoubleSide, depthTest: true });
+    const edgeMat = new THREE.MeshBasicMaterial({ color: '#1d4ed8', side: THREE.DoubleSide });
+    const total = pts.reduce((s, p, i) => (i ? s + Math.hypot(p.x - pts[i - 1].x, p.z - pts[i - 1].z) : 0), 0);
+    const n = Math.max(1, Math.floor(total / 18));
+    const step = total / (n + 1);
+    let seg = 0, acc = 0;
+    for (let k = 1; k <= n; k++) {
+      const d = k * step;
+      while (seg < pts.length - 2 && acc + Math.hypot(pts[seg + 1].x - pts[seg].x, pts[seg + 1].z - pts[seg].z) < d) { acc += Math.hypot(pts[seg + 1].x - pts[seg].x, pts[seg + 1].z - pts[seg].z); seg++; }
+      const a = pts[seg], b = pts[seg + 1];
+      const L = Math.hypot(b.x - a.x, b.z - a.z) || 1, t = Math.min(1, (d - acc) / L);
+      const x = a.x + (b.x - a.x) * t, z = a.z + (b.z - a.z) * t, y = a.y + (b.y - a.y) * t + 2.4;
+      const rot = Math.atan2(-(b.z - a.z), b.x - a.x);
+      const back = new THREE.Mesh(chevGeo, edgeMat); back.position.set(x, y - 0.05, z); back.rotation.y = rot; back.scale.setScalar(1.7);
+      const ch = new THREE.Mesh(chevGeo, chevMat); ch.position.set(x, y, z); ch.rotation.y = rot; ch.scale.setScalar(1.15);
+      this.routeGroup.add(back, ch);
+    }
+    const start = new THREE.Mesh(new THREE.SphereGeometry(4, 20, 16), new THREE.MeshStandardMaterial({ color: '#22c55e', emissive: '#14532d' }));
     start.position.copy(pts[0]).setY(pts[0].y + 4.5);
     const pin = new THREE.Mesh(new THREE.ConeGeometry(6, 14, 20), new THREE.MeshStandardMaterial({ color: '#dc2626', emissive: '#450a0a' }));
     pin.rotation.x = Math.PI;
-    pin.position.set(last.x, (route.to.base ?? last.y) + (route.to.floors || 1) * FLOOR_H + 14, last.z);
-    this.walker = new THREE.Mesh(new THREE.SphereGeometry(3.5, 16, 12), new THREE.MeshStandardMaterial({ color: '#fde047', emissive: '#a16207' }));
-    this.routeGroup.add(start, pin, this.walker);
+    const px = route.to.floors ? route.to.x : last.x, pz = route.to.floors ? route.to.z : last.z;
+    pin.position.set(px, (route.to.base ?? last.y) + (route.to.floors || 1) * FLOOR_H + 14, pz);
+    this.routeGroup.add(start, pin);
     this.pin = pin;
-    this.routePath = path;
-    this.routeT = 0;
-    const box = new THREE.Box3().setFromPoints(pts);
-    this.flyTo(box.getCenter(new THREE.Vector3()), Math.max(220, box.getSize(new THREE.Vector3()).length() * 1.05));
+    // 카메라 이동은 부르는 쪽(main.js fitPoints)에서 함 — 내 위치가 움직여 다시 그릴 때는 화면을 그대로 둠
   }
 
-  clearRoute() { this.routeGroup.clear(); this.routePath = null; this.pin = null; }
+  clearRoute() { this.routeGroup.clear(); this.pin = null; }
 
   // GPS 내 위치 표시: p = { x, z, acc(m), heading(도) } 또는 null
   setMyLocation(p) {
@@ -689,11 +744,8 @@ export class CampusScene {
         for (const m of mats) { m.opacity = f.opacity; m.depthWrite = f.opacity > 0.9; }
       }
     }
-    if (this.routePath) {
-      this.routeT = (this.routeT + dt * 0.12) % 1;
-      const p = this.routePath.getPointAt(this.routeT);
-      this.walker.position.set(p.x, p.y + 3, p.z);
-      if (this.pin) this.pin.rotation.y += dt * 2;
+    if (this.pin) {
+      this.pin.rotation.y += dt * 2;
     }
     if (this.me?.g.visible) {
       this.mePulse = ((this.mePulse || 0) + dt * 0.8) % 1;

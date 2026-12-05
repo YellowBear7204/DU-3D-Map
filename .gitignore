@@ -12,3 +12,5 @@ __pycache__/
 *.jks
 *.keystore
 keystore.properties
+# 카카오 지도에서 뽑은 길 종류 칸(0/1/2 값, 지도 그림 아님)은 다시 만들 때 필요해서 올림
+!tools/kakao_roads/roads_05m.png

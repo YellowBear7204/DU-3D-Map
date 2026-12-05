@@ -191,9 +191,68 @@ for o in out: cv2.fillPoly(grid, [toG(o['poly'])], 2)
 flat = grid.flatten(); pad = (-len(flat)) % 4
 flat = np.concatenate([flat, np.zeros(pad, np.uint8)]).reshape(-1, 4)
 packed = (flat[:, 0] | (flat[:, 1] << 2) | (flat[:, 2] << 4) | (flat[:, 3] << 6)).astype(np.uint8)
+GRID_OUT = {'w': W, 'h': H, 'cell': CELL, 'x0': X0, 'z0': Z0, 'bits': 2, 'data': base64.b64encode(packed.tobytes()).decode()}
+
+# v0.5.6: 카카오맵 1단계 지도에서 뽑은 차도·보행로(tools/kakao_roads/roads_05m.png, 0.5m)와 횡단보도(marks.json)로
+# 1m 보행 격자를 새로 만듦. 칸 값: 0=못 감(물·캠퍼스 밖) 1=인도·보행로·광장 2=차도 가장자리(1.5m) 3=차도 안쪽
+# 4=횡단보도 5=잔디·공터 6=건물(우천 모드에서만 실내 통과). 캠퍼스 선 밖 30m 넘는 곳은 0으로 미리 굽고, 줄 단위 RLE로 저장
+KR, KM = 'tools/kakao_roads/roads_05m.png', 'tools/kakao_roads/marks.json'
+USE_K = os.path.exists(KR) and os.path.exists(KM)
+MARKS = None
+if USE_K:
+    kc = cv2.imread(KR, 0)
+    KH, KW = kc.shape  # 0.5m, 원점 (X0, Z0)
+    C1 = 1.0; W1, H1 = KW // 2, KH // 2
+    q = kc[:H1 * 2, :W1 * 2].reshape(H1, 2, W1, 2)
+    road1 = (q == 1).mean((1, 3)) >= 0.5
+    path1 = (q == 2).mean((1, 3)) >= 0.5
+    to1 = rast(1 / C1, X0, Z0, W1, H1)
+    g1 = np.zeros((H1, W1), np.uint8)
+    for f in campusA: cv2.fillPoly(g1, [to1(f['g'])], 5)
+    cv2.fillPoly(g1, [to1(bnd)], 5)
+    g1[path1] = 1
+    # 차도: 가장자리 1.5m는 걸어서 지나갈 수 있는 갓길, 안쪽은 비싸게 (건널 때는 횡단보도로 가도록)
+    dist_in = cv2.distanceTransform(road1.astype(np.uint8), cv2.DIST_L2, 3)
+    g1[road1 & (dist_in <= 1.6)] = 2
+    g1[road1 & (dist_in > 1.6)] = 3
+    # OSM 주차장 면 안의 흰 칠(주차장 바닥)은 갓길처럼 걸을 수 있게
+    pk = np.zeros_like(g1)
+    for f in feats:
+        if f['t'].get('a') == 'parking' and len(f['g']) >= 4: cv2.fillPoly(pk, [to1(f['g'])], 1)
+    g1[(pk > 0) & road1] = 2
+    for f in feats:
+        if f['t'].get('n') == 'water': cv2.fillPoly(g1, [to1(f['g'])], 0)
+    MK = json.load(open(KM, encoding='utf-8'))
+    # 횡단보도: 줄무늬 묶음의 사각형을 차도 폭 방향으로 0.5m 넓혀 칠함
+    for cw in MK['crosswalks']:
+        (cx, cz), w, h, a = cw['c'], cw['w'], cw['h'], math.degrees(cw['a'])
+        box = cv2.boxPoints((((cx - X0) / C1, (cz - Z0) / C1), ((w + 1.0) / C1, (h + 1.0) / C1), a))
+        m = np.zeros_like(g1); cv2.fillPoly(m, [np.int32(np.round(box))], 1)
+        g1[(m > 0) & (g1 != 0)] = 4
+    for o in out: cv2.fillPoly(g1, [to1(o['poly'])], 6)
+    # 캠퍼스 선 밖 30m 넘는 곳은 못 감 (출입구 연결용으로 30m만 남김)
+    inb = np.zeros_like(g1); cv2.fillPoly(inb, [to1(bnd)], 1)
+    near = cv2.distanceTransform(1 - inb, cv2.DIST_L2, 5) <= 30 / C1
+    g1[~near] = 0
+    # 줄 단위 RLE: (길이<<3 | 값) 을 varint 바이트로
+    buf = bytearray()
+    flat1 = g1.flatten()
+    i = 0; N = len(flat1)
+    while i < N:
+        v = int(flat1[i]); j = i
+        while j < N and flat1[j] == v: j += 1
+        x = ((j - i) << 3) | v
+        while x >= 128: buf.append((x & 127) | 128); x >>= 7
+        buf.append(x)
+        i = j
+    GRID_OUT = {'w': W1, 'h': H1, 'cell': C1, 'x0': X0, 'z0': Z0, 'enc': 'rle3', 'data': base64.b64encode(bytes(buf)).decode()}
+    bndP = Polygon(bnd).buffer(10)
+    MARKS = {'crosswalks': [{'stripes': c['stripes']} for c in MK['crosswalks'] if bndP.contains(Point(c['c']))],
+             'arrows': [a for a in MK['arrows'] if bndP.contains(Point(a['p']))]}
+    print('보행 격자', W1, 'x', H1, 'RLE', len(buf), 'B · 횡단보도', len(MARKS['crosswalks']), '화살표', len(MARKS['arrows']))
 
 # 바닥 그림 (1m/px, 직접 그림)
-S = 1.0
+S = 0.5 if USE_K else 1.0
 GW, GH = int(GR['w'] / S), int(GR['h'] / S)
 img = Image.new('RGB', (GW, GH), (226, 230, 218))
 d = ImageDraw.Draw(img)
@@ -210,11 +269,26 @@ fill(lambda t: t.get('l') == 'track', (214, 170, 150))
 fill(lambda t: t.get('sp') == 'soccer', (160, 200, 140))
 fill(lambda t: t.get('n') == 'water', (170, 205, 230))
 fill(lambda t: t.get('a') == 'parking', (214, 214, 214))
+base_img = img.copy()
 for f in feats:
     h = f['t'].get('h')
     if h in ROADW and len(f['g']) >= 2:
         w = ROADW[h] / S
         d.line(toI(f['g']), fill=(250, 250, 248) if h != 'footway' else (240, 236, 226), width=max(1, int(w)), joint='curve')
+if USE_K:
+    # 카카오 지도 범위 안: OSM 길 선은 지우고(바탕으로 되돌림) 차도는 아스팔트, 인도·광장은 밝은 보도블록 색
+    arr = np.array(img); barr = np.array(base_img)
+    ox, oz = int(round((X0 - GR['x0']) / S)), int(round((Z0 - GR['z0']) / S))
+    hh, ww = min(KH, arr.shape[0] - oz), min(KW, arr.shape[1] - ox)
+    reg = arr[oz:oz + hh, ox:ox + ww]; breg = barr[oz:oz + hh, ox:ox + ww]; kk = kc[:hh, :ww]
+    # 0.5m 칸 경계가 계단처럼 보이지 않게 살짝 흐린 비율로 섞음
+    aR = cv2.GaussianBlur((kk == 1).astype(np.float32), (0, 0), 0.8)[..., None]
+    aP = cv2.GaussianBlur((kk == 2).astype(np.float32), (0, 0), 0.8)[..., None]
+    out_ = breg.astype(np.float32)
+    out_ = out_ * (1 - aP) + np.array([236, 229, 214], np.float32) * aP
+    out_ = out_ * (1 - aR) + np.array([150, 154, 160], np.float32) * aR
+    arr[oz:oz + hh, ox:ox + ww] = np.clip(out_ + 0.5, 0, 255).astype(np.uint8)
+    img = Image.fromarray(arr); d = ImageDraw.Draw(img)
 for o in out: d.polygon(toI(o['poly']), fill=(208, 208, 204))
 img.save('public/campus/ground.jpg', quality=85)
 
@@ -248,8 +322,10 @@ gates = [{'name': '정문', 'p': [-49.0, 435.0]}, {'name': '서문', 'p': [-471.
 
 campus = {'source': 'OpenStreetMap (© OpenStreetMap 기여자, ODbL 1.0) 2026-12-04 자료. 건물 윤곽·길·운동장·물·숲은 OSM, 바닥 그림은 이 자료로 직접 그림',
           'origin': META['origin'], 'ground': GR,
-          'grid': {'w': W, 'h': H, 'cell': CELL, 'x0': X0, 'z0': Z0, 'bits': 2, 'data': base64.b64encode(packed.tobytes()).decode()},
+          'grid': GRID_OUT,
           'buildings': out, 'landmarks': LM, 'gates': gates}
+if MARKS: campus['marks'] = MARKS
+if USE_K: campus['source'] += '. v0.5.6: 차도·인도·횡단보도·노면 화살표와 보행 격자는 카카오맵 최대 확대 지도(지도 © Kakao)에서 뽑음'
 json.dump(campus, open('src/campus/campus.json', 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print('buildings', len(out), 'named', sum(1 for o in out if o['name']), 'landmarks', len(LM), 'lots', len(lots))
 if OLD: print('이전 판 이름 중 OSM에 없는 건물', len(missing), missing)

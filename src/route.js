@@ -1,62 +1,106 @@
 import { GRID, BUILDINGS, GATES, ME } from './data.js';
 
-// 지도에서 뽑은 통행 격자: 1=길, 2=건물 내부, 3=잔디·공터, 0=통행 불가(물·캠퍼스 밖)
+// 보행 격자 (data.js 참고)
+//  v0.5.6 1m 격자: 0=못 감 1=인도·보행로·광장 2=차도 가장자리 3=차도 안쪽 4=횡단보도 5=잔디·공터 6=건물
+//  - 건물은 통과하지 않음 (우천 모드만 실내 연결통로처럼 건물 안을 지날 수 있음)
+//  - 차도는 가장자리로 걷고, 건널 때는 횡단보도를 쓰도록 차도 안쪽은 비싸게
+//  이전 3m 격자(walk=false): 0=불가 1=길 2=건물 내부 3=잔디
 const G = GRID;
 const cells = G.cells;
 const CELL = G.cell;
 const toCell = (x, z) => [Math.floor((x - G.x0) / CELL), Math.floor((z - G.z0) / CELL)];
 const toM = (cx, cy) => [G.x0 + (cx + 0.5) * CELL, G.z0 + (cy + 0.5) * CELL];
 
-function nearestRoad(x, z) {
+function costTable({ barrierFree, rain }) {
+  if (!G.walk) return [Infinity, rain ? 2.2 : 1, rain ? 0.8 : 3, barrierFree ? 25 : 5];
+  return [
+    Infinity,
+    rain ? 1.6 : 1, // 인도·보행로
+    rain ? 2 : 1.35, // 차도 가장자리
+    14, // 차도 안쪽 (횡단보도 아닌 곳으로 건너기)
+    rain ? 1.6 : 1, // 횡단보도
+    barrierFree ? 30 : rain ? 7 : 5, // 잔디·공터
+    rain ? 0.9 : Infinity, // 건물: 평소엔 통과 금지, 우천 모드에선 실내로
+  ];
+}
+
+// 출발·도착점 근처에서 걸을 수 있는 칸 찾기 (건물 안이면 가장 가까운 바깥 길로)
+function nearestWalk(x, z, cost) {
   const [cx, cy] = toCell(x, z);
-  for (let r = 0; r < 40; r++)
+  const good = (v) => (G.walk ? v === 1 || v === 2 || v === 4 : v === 1);
+  let fallback = -1;
+  for (let r = 0; r < 150; r++) {
     for (let dy = -r; dy <= r; dy++)
       for (let dx = -r; dx <= r; dx++) {
         if (Math.max(Math.abs(dx), Math.abs(dy)) !== r) continue;
         const X = cx + dx, Y = cy + dy;
-        if (X >= 0 && Y >= 0 && X < G.w && Y < G.h && cells[Y * G.w + X] === 1) return Y * G.w + X;
+        if (X < 0 || Y < 0 || X >= G.w || Y >= G.h) continue;
+        const v = cells[Y * G.w + X];
+        if (good(v)) return Y * G.w + X;
+        if (fallback < 0 && cost[v] < Infinity && v !== 3 && v !== 6) fallback = Y * G.w + X;
       }
-  return cy * G.w + cx;
+    if (fallback >= 0 && r > 25) return fallback; // 25m 안에 길이 없으면 잔디·공터라도
+  }
+  return fallback >= 0 ? fallback : Math.max(0, Math.min(G.w * G.h - 1, cy * G.w + cx));
 }
 export function placeOf(id) {
   if (id === 'me') return ME.x == null ? undefined : ME;
   return GATES.find((g) => g.id === id) || BUILDINGS.find((b) => b.id === id);
 }
 
-// 이진 힙
+// 이진 힙 (숫자 배열로, 1m 격자 230만 칸에서도 빠르게)
 class Heap {
-  constructor() { this.a = []; }
-  push(k, v) { const a = this.a; a.push([k, v]); let i = a.length - 1; while (i) { const p = (i - 1) >> 1; if (a[p][0] <= a[i][0]) break; [a[p], a[i]] = [a[i], a[p]]; i = p; } }
-  pop() { const a = this.a, top = a[0], last = a.pop(); if (a.length) { a[0] = last; let i = 0; for (;;) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < a.length && a[l][0] < a[m][0]) m = l; if (r < a.length && a[r][0] < a[m][0]) m = r; if (m === i) break; [a[m], a[i]] = [a[i], a[m]]; i = m; } } return top; }
-  get size() { return this.a.length; }
+  constructor() { this.k = new Float64Array(1 << 16); this.v = new Int32Array(1 << 16); this.n = 0; }
+  push(key, val) {
+    if (this.n === this.k.length) { const k = new Float64Array(this.n * 2), v = new Int32Array(this.n * 2); k.set(this.k); v.set(this.v); this.k = k; this.v = v; }
+    const K = this.k, V = this.v; let i = this.n++;
+    while (i) { const p = (i - 1) >> 1; if (K[p] <= key) break; K[i] = K[p]; V[i] = V[p]; i = p; }
+    K[i] = key; V[i] = val;
+  }
+  pop() { // 가장 작은 값의 칸 번호
+    const K = this.k, V = this.v, top = V[0], n = --this.n, key = K[n], val = V[n];
+    let i = 0;
+    for (;;) { let c = 2 * i + 1; if (c >= n) break; if (c + 1 < n && K[c + 1] < K[c]) c++; if (K[c] >= key) break; K[i] = K[c]; V[i] = V[c]; i = c; }
+    K[i] = key; V[i] = val;
+    return top;
+  }
+  get size() { return this.n; }
 }
+// 길찾기마다 큰 배열을 새로 만들지 않도록 한 번 만들어 둠 (stamp로 이번 탐색에서 쓴 칸만 구분)
+const DIST = new Float32Array(cells.length), PREV = new Int32Array(cells.length), SEEN = new Uint32Array(cells.length), DONE = new Uint32Array(cells.length);
+let stamp = 0;
 
 export function findRoute(fromId, toId, { barrierFree = false, rain = false, floor = 1 } = {}) {
   const A = placeOf(fromId), B = placeOf(toId);
   if (!A || !B) return null;
-  const start = nearestRoad(A.x, A.z), goal = nearestRoad(B.x, B.z);
-  // 칸 종류별 비용: 우천 모드는 건물 내부(실내 통로)를 싸게, 바깥 길을 비싸게
-  const cost = [Infinity, rain ? 2.2 : 1, rain ? 0.8 : 3, barrierFree ? 25 : 5];
+  const cost = costTable({ barrierFree, rain });
+  const start = nearestWalk(A.x, A.z, cost), goal = nearestWalk(B.x, B.z, cost);
   const gx = goal % G.w, gy = (goal / G.w) | 0;
-  const dist = new Float32Array(cells.length).fill(Infinity), prev = new Int32Array(cells.length).fill(-1);
+  stamp++;
+  const dist = DIST, prev = PREV;
+  const hOf = (X, Y) => { const dx = Math.abs(X - gx), dy = Math.abs(Y - gy); return (Math.max(dx, dy) + 0.4142 * Math.min(dx, dy)) * minC; };
   const h = new Heap();
-  dist[start] = 0; h.push(0, start);
   const minC = Math.min(...cost.slice(1));
+  SEEN[start] = stamp; dist[start] = 0; prev[start] = -1; h.push(0, start);
   while (h.size) {
-    const [, u] = h.pop();
+    const u = h.pop();
+    if (DONE[u] === stamp) continue;
+    DONE[u] = stamp;
     if (u === goal) break;
-    const ux = u % G.w, uy = (u / G.w) | 0;
+    const ux = u % G.w, uy = (u / G.w) | 0, du = dist[u];
     for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
       if (!dx && !dy) continue;
       const X = ux + dx, Y = uy + dy;
       if (X < 0 || Y < 0 || X >= G.w || Y >= G.h) continue;
       const v = Y * G.w + X, c = cost[cells[v]];
-      if (c === Infinity) continue;
-      const nd = dist[u] + c * (dx && dy ? 1.4142 : 1);
-      if (nd < dist[v]) { dist[v] = nd; prev[v] = u; h.push(nd + Math.hypot(X - gx, Y - gy) * minC, v); }
+      if (c === Infinity || DONE[v] === stamp) continue;
+      // 대각선으로 건물 모서리를 비집고 지나가지 않게
+      if (dx && dy && (cost[cells[uy * G.w + X]] === Infinity || cost[cells[Y * G.w + ux]] === Infinity)) continue;
+      const nd = du + c * (dx && dy ? 1.4142 : 1);
+      if (SEEN[v] !== stamp || nd < dist[v]) { SEEN[v] = stamp; dist[v] = nd; prev[v] = u; h.push(nd + hOf(X, Y), v); }
     }
   }
-  if (prev[goal] === -1 && goal !== start) return null;
+  if (DONE[goal] !== stamp) return null;
   const chain = [];
   for (let c = goal; c !== -1; c = prev[c]) chain.unshift(c);
   let meters = 0, outdoor = 0;
@@ -64,16 +108,17 @@ export function findRoute(fromId, toId, { barrierFree = false, rain = false, flo
     const p = chain[i - 1], c = chain[i];
     const step = (p % G.w !== c % G.w && ((p / G.w) | 0) !== ((c / G.w) | 0) ? 1.4142 : 1) * CELL;
     meters += step;
-    if (cells[c] !== 2) outdoor += step;
+    if (cells[c] !== (G.walk ? 6 : 2)) outdoor += step;
   }
-  // 계단 모양 경로를 펴기: 같은 종류 칸으로만 이어지면 직선으로 건너뜀
+  // 계단 모양 경로 펴기: 지나는 칸이 양 끝보다 비싸지 않을 때만 직선으로 (건물·차도 안쪽을 가로지르지 않게)
   const xy = (c) => [c % G.w, (c / G.w) | 0];
   const clear = (a, b) => {
-    const [x0, y0] = xy(a), [x1, y1] = xy(b), k = cells[a];
-    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    const [x0, y0] = xy(a), [x1, y1] = xy(b);
+    const lim = Math.max(cost[cells[a]], cost[cells[b]]);
+    const n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) * 2;
     for (let i = 1; i < n; i++) {
       const X = Math.round(x0 + ((x1 - x0) * i) / n), Y = Math.round(y0 + ((y1 - y0) * i) / n);
-      if (cells[Y * G.w + X] !== k && cells[Y * G.w + X] !== 1) return false;
+      if (cost[cells[Y * G.w + X]] > lim) return false;
     }
     return true;
   };
@@ -84,8 +129,11 @@ export function findRoute(fromId, toId, { barrierFree = false, rain = false, flo
     keep.push(chain[j]);
     i = j;
   }
-  const pts = [[A.x, A.z], ...keep.map((c) => toM(...xy(c))), [B.x, B.z]];
-  meters += Math.hypot(A.x - pts[1][0], A.z - pts[1][1]) + Math.hypot(B.x - pts[pts.length - 2][0], B.z - pts[pts.length - 2][1]);
+  // 건물 출발·도착은 건물 앞 길에서 시작·끝 (건물 가운데로 선을 긋지 않음). 내 위치·출입구는 그 점부터
+  const pts = keep.map((c) => toM(...xy(c)));
+  if (!A.floors || A.id === 'me') { meters += Math.hypot(A.x - pts[0][0], A.z - pts[0][1]); pts.unshift([A.x, A.z]); }
+  if (!B.floors) { meters += Math.hypot(B.x - pts[pts.length - 1][0], B.z - pts[pts.length - 1][1]); pts.push([B.x, B.z]); }
+  if (pts.length < 2) pts.push([...pts[0]]);
   const speed = barrierFree ? 0.9 : 1.2; // m/s (가정치)
   let vertical = 0, noElevator = false;
   if (B.floors && floor > 1) {

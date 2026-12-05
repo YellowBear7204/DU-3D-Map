@@ -195,19 +195,35 @@ export const GATES = campus.gates.map((g, i) => ({ id: 'gate' + i, ko: g.name + 
 const GR = campus.ground;
 export const GROUND = { w: GR.w, h: GR.h, cx: GR.x0 + GR.w / 2, cz: GR.z0 + GR.h / 2 };
 
-// 길찾기 격자 (2비트 패킹 해제): 0=불가 1=길 2=건물 내부 3=잔디
+// 길찾기 격자
+//  v0.5.6(enc 'rle3', 1m): 카카오맵 지도에서 뽑은 보행 격자. 0=못 감 1=인도·보행로·광장 2=차도 가장자리 3=차도 안쪽
+//   4=횡단보도 5=잔디·공터 6=건물. 캠퍼스 선 밖 30m 넘는 곳은 만들 때 이미 0으로 구움
+//  이전 판(2비트 패킹, 3m): 0=불가 1=길 2=건물 내부 3=잔디
 export const GRID = (() => {
   const g = campus.grid;
   const bytes = Uint8Array.from(atob(g.data), (c) => c.charCodeAt(0));
   const cells = new Uint8Array(g.w * g.h);
+  if (g.enc === 'rle3') {
+    let o = 0;
+    for (let i = 0; i < bytes.length; ) {
+      let x = 0, sh = 0, b;
+      do { b = bytes[i++]; x += (b & 127) * 2 ** sh; sh += 7; } while (b & 128);
+      const v = x % 8, n = Math.floor(x / 8);
+      if (v) cells.fill(v, o, o + n);
+      o += n;
+    }
+    return { w: g.w, h: g.h, cell: g.cell, x0: g.x0, z0: g.z0, cells, walk: true };
+  }
   for (let i = 0; i < cells.length; i++) cells[i] = (bytes[i >> 2] >> ((i & 3) * 2)) & 3;
   // 파란 선 밖은 길찾기에서 제외 (선 바깥 30m까지는 출입구 연결용으로 남김)
   for (let r = 0; r < g.h; r++) for (let c = 0; c < g.w; c++) {
     const i = r * g.w + c;
     if (cells[i] && !nearCampus(g.x0 + (c + 0.5) * g.cell, g.z0 + (r + 0.5) * g.cell, 30)) cells[i] = 0;
   }
-  return { w: g.w, h: g.h, cell: g.cell, x0: g.x0, z0: g.z0, cells };
+  return { w: g.w, h: g.h, cell: g.cell, x0: g.x0, z0: g.z0, cells, walk: false };
 })();
+// 횡단보도 줄무늬·노면 화살표 (카카오맵 지도에서 뽑음, 3D 바닥에 그림)
+export const MARKS = campus.marks || { crosswalks: [], arrows: [] };
 
 // 강의실 번호(예시): 층 + 2자리. 예) 3층 → 301, 302 ...
 // 층별 안내도가 있는 건물(plans.json): 실제 방 배치
