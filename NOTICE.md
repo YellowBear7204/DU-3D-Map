@@ -14,9 +14,10 @@
 | 자료 | 파일 | 출처 |
 |---|---|---|
 | 실제 지도 | public/kakao-map.html | 카카오맵 '지도 퍼가기'(약도) 공식 삽입 소스. 지도 © Kakao |
-| 건물 윤곽·길·운동장·물·숲·주차장 | src/campus/campus.json, parking.json, tools/osm/osm_campus.txt | **© OpenStreetMap 기여자**, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/) (openstreetmap.org/copyright). 2026-12-04에 받은 자료. 위치는 옮기지 않음(스카이뷰 대조 결과 OSM 위치가 맞고, 옛 카카오 기반 자료가 북쪽으로 약 19m 어긋나 있었음. 그래서 boundary.json·bridges.json을 서쪽 5.9m·남쪽 18.8m 옮김) |
-| 공학7관·공학5관 윤곽 | tools/osm/extra_buildings.json (id u-eng7, u-eng5, u-eng5-s) | **사용자(팀원)가 제공한 카카오맵 지도뷰 캡처를 사용자 요청으로 그대로 따라 그림** (2026-12-05). 카카오맵 화면에서 파생된 모양이므로 카카오 이용약관 위험이 있음을 알고 결정함. 다른 건물에는 적용하지 않음 |
-| OSM에 없는 건물 24곳 | tools/osm/extra_buildings.json → campus.json (`src: kakao-check`) | 카카오 장소 검색으로 위치를 찾고 카카오맵 스카이뷰를 눈으로 보며 모서리를 읽은 단순 사각형(문천관만 ㄱ자). 지도 화면·사진은 저장하거나 따라 그리지 않음. 층수는 로드뷰로 센 곳 외엔 추정. 이름 없는 8곳(id u-*)은 2026-12-05 지도뷰 대조로 추가 |
+| 길·운동장·물·숲·주차장 (v0.5.2까지는 건물 윤곽도) | src/campus/campus.json, parking.json, tools/osm/osm_campus.txt | **© OpenStreetMap 기여자**, [ODbL 1.0](https://opendatacommons.org/licenses/odbl/) (openstreetmap.org/copyright). 2026-12-04에 받은 자료. 위치는 옮기지 않음(스카이뷰 대조 결과 OSM 위치가 맞고, 옛 카카오 기반 자료가 북쪽으로 약 19m 어긋나 있었음. 그래서 boundary.json·bridges.json을 서쪽 5.9m·남쪽 18.8m 옮김) |
+| 건물 윤곽(거의 전부) | tools/osm/kakao_trace.json → campus.json (`src: kakao-trace`) | **사용자 결정(2026-12-05)으로 카카오맵 지도뷰(2단계 확대) 화면의 건물 모양을 그대로 따라 그림.** 내장 브라우저 화면 22장에서 건물 색을 골라 이어 붙이고 다각형으로 바꾼 뒤, 이름·층수는 기존 건물과 겹치는 곳에서 가져옴. 지도 © Kakao. 카카오맵 화면에서 파생된 모양이므로 카카오 이용약관 위험이 있음을 사용자가 알고 결정함. 화면 캡처 자체는 저장소에 넣지 않음. 카카오 지도에서 못 찾은 4곳(라이트하우스 남쪽 부분 등)과 공학7관·5관(사용자 제공 캡처)은 이전 윤곽 유지 |
+| 공학7관·공학5관 윤곽 | tools/osm/extra_buildings.json (id u-eng7, u-eng5, u-eng5-s) | **사용자(팀원)가 제공한 카카오맵 지도뷰 캡처를 사용자 요청으로 그대로 따라 그림** (2026-12-05). 카카오맵 화면에서 파생된 모양이므로 카카오 이용약관 위험이 있음을 알고 결정함. v0.5.3에서 전체 건물로 넓힘 |
+| OSM에 없는 건물 24곳 (위치·이름·층수용, 윤곽은 v0.5.3부터 위 지도 따라 그림) | tools/osm/extra_buildings.json | 카카오 장소 검색으로 위치를 찾고 카카오맵 스카이뷰를 눈으로 보며 모서리를 읽은 단순 사각형(문천관만 ㄱ자). 지도 화면·사진은 저장하거나 따라 그리지 않음. 층수는 로드뷰로 센 곳 외엔 추정. 이름 없는 8곳(id u-*)은 2026-12-05 지도뷰 대조로 추가 |
 | 바닥 그림 | public/campus/ground.jpg | 위 OSM 자료로 `tools/osm/build_osm.py`가 직접 그린 그림 (ODbL 파생 자료) |
 | 건물 이름 | tools/osm/names.json → campus.json | 학교 안내·VR 투어·팀 확인으로 정한 지금 이름. OSM 옛 이름은 `osmName`에 남김 |
 | 층수 | roadview.json | 카카오 로드뷰를 사람이 보고 센 숫자 (사진은 쓰지 않음) |

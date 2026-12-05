@@ -2,7 +2,7 @@
 #   입력: tools/osm/osm_campus.txt  (api.openstreetmap.org/api/0.6/map, 2026-12-04 받음, 원점 기준 m 좌표로 줄임)
 #   출력: src/campus/campus.json, src/campus/parking.json, public/campus/ground.jpg
 # 건물 이름: OSM 이름은 옛 이름이 많아, 이전 판에서 쓰던 지금 이름(학교 안내·사용자 확인)을 위치가 겹치는 건물에 붙임
-import json, sys, base64, math
+import json, os, sys, base64, math
 import numpy as np, cv2
 from shapely.geometry import Polygon, Point, LineString
 from PIL import Image, ImageDraw
@@ -134,6 +134,20 @@ for e in EXTRA:
     p = Polygon(e['poly']).buffer(0)
     blds.append({'f': {'id': 'X:' + (e.get('id') or e['name']), 't': {'lv': str(e['floors'])}}, 'p': p, 'name': e['name'] or None, 'aliases': e.get('aliases', []), 'extra': True, **({'partOf': e['partOf']} if e.get('partOf') else {})})
 
+# 2026-12-05 사용자 결정: 모든 건물 윤곽을 카카오맵 지도 화면(2단계 확대)대로 따라 그림 (tools/osm/kakao_trace.json)
+TRACE = json.load(open(os.path.join(os.path.dirname(__file__), 'kakao_trace.json'), encoding='utf-8'))
+more = []
+for b in blds:
+    ps = TRACE.get(b['f']['id'])
+    if not ps: continue
+    ps = sorted((Polygon(q).buffer(0) for q in ps), key=lambda g: -g.area)
+    ps = [g if g.geom_type == 'Polygon' else max(g.geoms, key=lambda h: h.area) for g in ps]
+    b['p'], b['traced'] = ps[0], True
+    for g in ps[1:]:
+        more.append({'f': {'id': b['f']['id'] + '+%d' % len(more), 't': dict(b['f']['t'])}, 'p': g, 'name': None, 'aliases': [],
+                     'partOf': b.get('name') or b.get('partOf'), 'traced': True, **({'extra': True} if b.get('extra') else {})})
+blds += more
+
 out = []
 for i, b in enumerate(sorted(blds, key=lambda b: (b['p'].centroid.x, b['p'].centroid.y))):
     p = b['p'].simplify(0.4)
@@ -148,6 +162,7 @@ for i, b in enumerate(sorted(blds, key=lambda b: (b['p'].centroid.x, b['p'].cent
     if b.get('osmName'): o['osmName'] = b['osmName']
     if b.get('partOf'): o['partOf'] = b['partOf']
     if b.get('extra'): o['src'] = 'kakao-check'
+    if b.get('traced'): o['src'] = 'kakao-trace'
     out.append(o)
 
 missing = sorted({o['name'] for o in oldnamed} - used)
