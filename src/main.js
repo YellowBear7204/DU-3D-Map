@@ -87,6 +87,7 @@ function renderExplore() {
     <p class="muted">${esc(nm(college))}</p>
     <dl>
       <dt>${t('floors')}</dt><dd>${b.floors}${t('floorUnit')} <span class="est">${t(b.floorsFromVR ? 'floorsVR' : b.floorsFromRooms ? 'floorsRooms' : b.floorsChecked ? 'rvChecked' : 'estimate')}</span></dd>
+      <dt>${t('shape')}</dt><dd>${t(b.parts ? 'shapeRV' : 'shapeTop')} <span class="est">${t(b.parts ? 'rvChecked2' : 'estimate')}</span></dd>
       <dt>${t('elevator')}</dt><dd>${b.elevator ? t('yes') : t('no')} <span class="est">${t('estimate')}</span></dd>
       <dt>${t('area')}</dt><dd>${Math.round(b.area || 0).toLocaleString()} m²</dd>
       ${b.doors.length ? `<dt>${t('doorsTitle')}</dt><dd>${t('doorIn')} ${b.doors.filter((d) => d.t === 'in').length} · ${t('doorOut')} ${b.doors.filter((d) => d.t === 'out').length} <span class="est">${t(b.doors.every((d) => d.checked) ? 'doorChecked' : 'doorEst')}</span></dd>` : ''}

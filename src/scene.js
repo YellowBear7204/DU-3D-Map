@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRenderer.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import plansJson from './campus/plans.json';
 const PLANS_META = (n) => plansJson[n];
 import { BUILDINGS, LANDMARKS, PARKING, GATES, GROUND, GRID, MARKS, roomsOf, planOf, BRIDGES, heightAt, TERRAIN, inCampus } from './data.js';
@@ -38,6 +39,58 @@ function windowTexture() {
   return winTex;
 }
 function rand(seed) { let s = seed; return () => ((s = (s * 16807) % 2147483647) / 2147483647); }
+
+// ExtrudeGeometry의 뚜껑(0)·벽(1) 묶음을 따로 떼어냄 (층별로 여러 부분을 합칠 때)
+function splitGroups(g) {
+  const ng = g.index ? g.toNonIndexed() : g;
+  const out = [];
+  for (const mi of [0, 1]) {
+    const pos = [], nor = [], uv = [];
+    for (const gr of ng.groups.filter((x) => x.materialIndex === mi)) {
+      for (const [name, arr, n] of [['position', pos, 3], ['normal', nor, 3], ['uv', uv, 2]]) {
+        const a = ng.attributes[name].array;
+        for (let i = gr.start * n; i < (gr.start + gr.count) * n; i++) arr.push(a[i]);
+      }
+    }
+    const o = new THREE.BufferGeometry();
+    o.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+    o.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+    o.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+    out.push(o);
+  }
+  return out;
+}
+// 지붕: rr=[중심x, 중심z, 길이 w(용마루 방향), 폭 d, 각도]. gable 박공, hip 모임, shed 외쪽, barrel 둥근 지붕
+function roofGeometry(p, y) {
+  const [cx, cz, w, d, a] = p.rr, h = p.roofH, ux = Math.cos(a), uz = Math.sin(a), vx = -uz, vz = ux;
+  const P = (s, t, hh) => [cx + ux * s + vx * t, y + hh, cz + uz * s + vz * t];
+  const W = w / 2, D = d / 2, tri = [];
+  const quad = (A, B, Cc, E) => tri.push(A, B, Cc, A, Cc, E);
+  if (p.roof === 'barrel') {
+    const n = 10;
+    for (let k = 0; k < n; k++) {
+      const t0 = -D + (d * k) / n, t1 = -D + (d * (k + 1)) / n;
+      const h0 = h * (1 - (t0 / D) ** 2), h1 = h * (1 - (t1 / D) ** 2);
+      quad(P(-W, t0, h0), P(W, t0, h0), P(W, t1, h1), P(-W, t1, h1));
+      tri.push(P(-W, t0, 0), P(-W, t0, h0), P(-W, t1, h1), P(-W, t0, 0), P(-W, t1, h1), P(-W, t1, 0));
+      tri.push(P(W, t0, 0), P(W, t1, h1), P(W, t0, h0), P(W, t0, 0), P(W, t1, 0), P(W, t1, h1));
+    }
+  } else if (p.roof === 'shed') {
+    quad(P(-W, -D, 0), P(W, -D, 0), P(W, D, h), P(-W, D, h));
+    quad(P(-W, D, 0), P(-W, D, h), P(W, D, h), P(W, D, 0));
+    tri.push(P(-W, -D, 0), P(-W, D, h), P(-W, D, 0), P(W, -D, 0), P(W, D, 0), P(W, D, h));
+  } else {
+    const r = p.roof === 'hip' ? Math.max(0, W - D) : W; // 용마루 반길이
+    quad(P(-W, -D, 0), P(W, -D, 0), P(r, 0, h), P(-r, 0, h));
+    quad(P(W, D, 0), P(-W, D, 0), P(-r, 0, h), P(r, 0, h));
+    tri.push(P(W, -D, 0), P(W, D, 0), P(r, 0, h), P(-W, D, 0), P(-W, -D, 0), P(-r, 0, h));
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(tri.flat(), 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(new Array((tri.length) * 2).fill(0), 2));
+  g.computeVertexNormals();
+  return g;
+}
 
 export class CampusScene {
   constructor(container, { onPick } = {}) {
@@ -177,11 +230,47 @@ export class CampusScene {
         group.add(m);
         floors.push({ mesh: m, baseY: 0, targetY: 0, opacity: 1, targetOpacity: 1 });
       }
+      if (b.parts) {
+        // (v0.5.9) 로드뷰로 본 부분별 모양: 층마다 그 층이 있는 부분만 모아 한 덩어리로 (위 뚜껑·지붕 / 다른 뚜껑 / 벽)
+        for (let i = 0; i < b.floors; i++) {
+          const top = [], cap = [], wall = [];
+          for (const p of b.parts) {
+            const k = i - p.from;
+            if (k < 0 || k >= p.floors) continue;
+            const y0 = p.from * FLOOR_H + k * p.fh - i * FLOOR_H; // 이 층 묶음 기준 높이
+            const last = k === p.floors - 1;
+            for (const poly of p.poly) {
+              const g = new THREE.ExtrudeGeometry(new THREE.Shape(poly.map(([x, z]) => new THREE.Vector2(x, -z))), { depth: p.fh - 0.25, bevelEnabled: false });
+              g.rotateX(-Math.PI / 2); g.translate(0, y0, 0);
+              const [c, w] = splitGroups(g);
+              (last ? top : cap).push(c); wall.push(w);
+            }
+            if (last && p.roof !== 'flat' && p.roofH > 0) top.push(roofGeometry(p, y0 + p.fh - 0.25));
+          }
+          if (!wall.length) continue;
+          const parts3 = [top, cap, wall].map((L) => (L.length ? mergeGeometries(L) : null));
+          const geos = parts3.filter(Boolean), mi = [0, 1, 2].filter((j) => parts3[j]);
+          const geo = mergeGeometries(geos, true);
+          geo.groups.forEach((gr, j) => { gr.materialIndex = mi[j]; });
+          const mats = [
+            new THREE.MeshStandardMaterial({ color: col, transparent: true, roughness: 0.9, side: THREE.DoubleSide }),
+            new THREE.MeshStandardMaterial({ color: wallCol, transparent: true, roughness: 0.9 }),
+            new THREE.MeshStandardMaterial({ color: wallCol, map: side, transparent: true, roughness: 0.8 }),
+          ];
+          const mesh = new THREE.Mesh(geo, mats);
+          const baseY = i * FLOOR_H;
+          mesh.position.y = baseY;
+          mesh.castShadow = mesh.receiveShadow = true;
+          mesh.userData.buildingId = b.id;
+          group.add(mesh);
+          floors.push({ mesh, baseY, targetY: baseY, opacity: 1, targetOpacity: 1 });
+        }
+      }
       // 성산홀처럼 저층부 위에 탑이 올라간 건물: 윗층은 윤곽을 중심 쪽으로 줄임
       const towerShape = b.podium < b.floors
         ? new THREE.Shape(b.poly.map(([x, z]) => new THREE.Vector2(b.x + (x - b.x) * b.towerScale, -(b.z + (z - b.z) * b.towerScale))))
         : shape;
-      for (let i = 0; i < b.floors; i++) {
+      for (let i = 0; i < (b.parts ? 0 : b.floors); i++) {
         const geo = new THREE.ExtrudeGeometry(i < b.podium ? shape : towerShape, { depth: FLOOR_H - 0.25, bevelEnabled: false });
         geo.rotateX(-Math.PI / 2);
         const isTop = i === b.floors - 1;
@@ -204,7 +293,7 @@ export class CampusScene {
         el.innerHTML = `<span class="txt"></span>`;
         el.addEventListener('click', (e) => { e.stopPropagation(); this.onPick?.(b.id); });
         label = new CSS2DObject(el);
-        label.position.set(b.x, b.floors * FLOOR_H + 8, b.z);
+        label.position.set(b.x, b.height + 8, b.z);
         group.add(label);
       }
       group.position.y = b.base; // 지형 위에 올림
@@ -449,7 +538,7 @@ export class CampusScene {
       this.campusPts = [];
       for (const b of BUILDINGS) {
         if (!b.named && (b.area || 0) < 400) continue;
-        const hw = (b.rect?.w || 20) / 2, hd = (b.rect?.d || 20) / 2, y = (b.base || 0) + b.floors * FLOOR_H;
+        const hw = (b.rect?.w || 20) / 2, hd = (b.rect?.d || 20) / 2, y = (b.base || 0) + b.height;
         for (const [dx, dz] of [[-hw, -hd], [hw, -hd], [hw, hd], [-hw, hd]]) this.campusPts.push(new THREE.Vector3(b.x + dx, y, b.z + dz));
       }
     }
@@ -538,7 +627,7 @@ export class CampusScene {
       });
       if (item.label) {
         item.label.visible = !buildingId || sel;
-        item.label.position.y = item.b.floors * FLOOR_H + 8 + (sel && floor && floor < item.b.floors ? LIFT : 0);
+        item.label.position.y = item.b.height + 8 + (sel && floor && floor < item.b.floors ? LIFT : 0);
       }
     }
     if (!this.routeGroup.children.length) this.showDoorsFor(buildingId ? [buildingId] : []);

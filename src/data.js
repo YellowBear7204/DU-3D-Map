@@ -12,6 +12,7 @@ import roomsJson from './campus/rooms.json';
 import vrFix from './campus/vr_fixes.json';
 import terrain from './campus/terrain.json';
 import doorsJson from './campus/doors.json';
+import massingJson from './campus/massing.json';
 
 // 캠퍼스 범위: 사용자가 카카오맵에 그린 파란 선 (x=동, z=남, m)
 // 캠퍼스 범위(사용자가 그린 파란 선): GPS가 캠퍼스 안인지 판단하는 데만 씀
@@ -127,7 +128,11 @@ export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])
   // 학교 시간표의 강의실 번호에 더 높은 층이 나오면 그 층수까지 올림 (예: 1607호 → 6층)
   const real = key.map((n) => roomsJson.rooms[n]).find(Boolean) || null;
   const realTop = real ? Math.max(...real.map(roomFloor)) : 0;
-  const floors = Math.max(seenFloors, realTop);
+  let floors = Math.max(seenFloors, realTop);
+  // (v0.5.9) 로드뷰로 본 부분별 모양: 날개마다 층수·층 높이·지붕이 다름 (tools/massing)
+  const mass = massingJson.b[b.id] || null;
+  const parts = mass ? mass.parts.map((p) => ({ ...p, floors: p.floors ?? floors })) : null;
+  if (parts) floors = Math.max(...parts.map((p) => p.from + p.floors));
   const shape = key.map((n) => roadview.shape[n]).find(Boolean);
   return {
     id: b.id,
@@ -140,11 +145,14 @@ export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])
     college,
     color: COLORS[college],
     floors,
-    floorsChecked: seen.length > 0,
+    floorsChecked: seen.length > 0 || !!mass,
     floorsFromRooms: realTop > seenFloors,
     floorsFromVR: vrMin > 0 && vrMin >= realTop,
     realRooms: real,
     facilities: key.map((n) => vrFix.facilities[n]).find(Boolean) || null, // VR 투어 시설 안내
+    parts, // 없으면 윤곽 전체를 같은 층수로 올림
+    massSrc: mass ? mass.src : null,
+    height: parts ? Math.max(...parts.map((p) => p.from * 3.8 + p.floors * p.fh + (p.roof !== 'flat' ? p.roofH : 0))) : floors * 3.8,
     podium: shape?.podium ?? floors, // 이 층까지는 전체 윤곽, 위는 탑 모양
     towerScale: shape?.towerScale ?? 1,
     poly: b.poly,
