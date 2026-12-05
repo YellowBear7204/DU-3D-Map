@@ -126,10 +126,11 @@ else:
         for k in ('osmName', 'partOf'):
             b.pop(k, None)
             if n.get(k): b[k] = n[k]
+        if n.get('floors'): b['f']['t']['lv'] = str(n['floors'])  # 로드뷰로 센 층수(이름 없는 건물용)
 
 for e in EXTRA:
     p = Polygon(e['poly']).buffer(0)
-    blds.append({'f': {'id': 'X:' + e['name'], 't': {'lv': str(e['floors'])}}, 'p': p, 'name': e['name'], 'aliases': e.get('aliases', []), 'extra': True})
+    blds.append({'f': {'id': 'X:' + (e.get('id') or e['name']), 't': {'lv': str(e['floors'])}}, 'p': p, 'name': e['name'] or None, 'aliases': e.get('aliases', []), 'extra': True, **({'partOf': e['partOf']} if e.get('partOf') else {})})
 
 out = []
 for i, b in enumerate(sorted(blds, key=lambda b: (b['p'].centroid.x, b['p'].centroid.y))):

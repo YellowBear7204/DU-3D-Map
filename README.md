@@ -1,4 +1,4 @@
-# 대구대학교 3D맵 (v0.5)
+# 대구대학교 3D맵 (v0.5.2)
 
 > **대구대학교 공식 앱이 아닌** 컴퓨터정보공학부 학생 팀의 학습용 프로젝트입니다. 출처와 라이선스는 [NOTICE.md](NOTICE.md)를 보세요.
 
@@ -6,7 +6,7 @@
 팀 기획서 「대구대학교 3D 맵 시스템」의 기능 중 웹/앱 1차 버전으로 만들 수 있는 부분을 구현했습니다.
 
 - 🌐 **웹 사이트**: https://yellowbear7204.github.io/DU-3D-Map/
-- 📱 **안드로이드 APK**: [Releases › v0.5](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/v0.5) 또는 [latest](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/latest)에서 `DU-3D-Map.apk` 다운로드
+- 📱 **안드로이드 APK**: [Releases › v0.5.2](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/v0.5.2) 또는 [latest](https://github.com/YellowBear7204/DU-3D-Map/releases/tag/latest)에서 `DU-3D-Map.apk` 다운로드
 - `main`에 커밋하면 GitHub Actions(`.github/workflows/deploy.yml`)가 웹 사이트를 다시 배포하고 APK를 새로 만듭니다.
 
 ## 구현된 기능 (기획서 대응)
@@ -26,9 +26,9 @@
 | 실제 지도 | 카카오맵 '지도 퍼가기' 공식 약도를 격리된 iframe으로 표시 |
 | 모바일 앱 | PWA(홈 화면 설치·오프라인) + Capacitor 안드로이드 프로젝트(`android/`) |
 
-## 캠퍼스 데이터 (v0.5, OpenStreetMap 기준)
+## 캠퍼스 데이터 (v0.5.2, OpenStreetMap 기준)
 
-- **건물 윤곽·길·운동장·물·숲·주차장**: OpenStreetMap(© OpenStreetMap 기여자, ODbL) 자료(`tools/osm/osm_campus.txt`)를 `tools/osm/build_osm.py`로 변환합니다. 바닥 그림(`public/campus/ground.jpg`)도 이 자료로 직접 그립니다. 건물 86곳(이름 79곳).
+- **건물 윤곽·길·운동장·물·숲·주차장**: OpenStreetMap(© OpenStreetMap 기여자, ODbL) 자료(`tools/osm/osm_campus.txt`)를 `tools/osm/build_osm.py`로 변환합니다. 바닥 그림(`public/campus/ground.jpg`)도 이 자료로 직접 그립니다. 건물 95곳(이름 79곳, 라이트하우스 빠진 남쪽 부분 포함).
 - **건물 이름**: OSM에는 옛 이름(예: 공과대학 7호관)이 많아, 학교 안내·VR 투어·팀 확인으로 정한 지금 이름을 `tools/osm/names.json`에 OSM 건물 번호별로 적어 둡니다.
 - **층수**: 카카오 로드뷰를 보고 센 숫자(`roadview.json`, ±1층), VR 투어(`vr_fixes.json`), 학교 강의시간표의 강의실 번호(`rooms.json`), OSM 층수 순으로 씁니다. 나머지는 추정(5층).
 - **층 배치**: 공학5관·공학7관은 층별 안내판 사진을 보고 옮긴 실제 배치(`plans.json`, 교수 연구실 이름은 넣지 않음). 다른 건물은 예시 배치.
@@ -37,7 +37,7 @@
 
 ### ⚠️ 추정 값과 빠진 건물
 - 층수를 확인 못 한 건물, 엘리베이터 유무, 시간표에 없는 강의실 번호, 남동쪽·서문 위치.
-- OSM에 아직 없는 건물 16곳(경영2관, 문천관, 공동훈련센터, AZIT메이커스페이스, 메이커스페이스, 기술창업HUB센터, 영광유치원, 농장 시설 9곳)은 `tools/osm/extra_buildings.json`에 단순 사각형으로 넣었습니다(카카오 스카이뷰로 위치·크기만 확인, 화면은 저장하지 않음). 스마트팜교육센터·수상레저스포츠센터는 캠퍼스 선 밖이라 뺐습니다.
+- OSM에 아직 없는 건물 24곳: 이름 있는 16곳(경영2관, 문천관, 공동훈련센터, AZIT메이커스페이스, 메이커스페이스, 기술창업HUB센터, 영광유치원, 농장 시설 9곳)과 지도뷰에 있는 이름 없는 작은 건물 8곳(라이트하우스 상가동 등)은 `tools/osm/extra_buildings.json`에 단순 사각형으로 넣었습니다(카카오 스카이뷰로 위치·크기만 확인, 화면은 저장하지 않음). 스마트팜교육센터·수상레저스포츠센터는 캠퍼스 선 밖이라 뺐습니다.
 
 ### 데이터 다시 만들기
 ```bash
