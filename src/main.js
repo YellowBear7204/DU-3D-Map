@@ -1,5 +1,5 @@
 import './style.css';
-import { CAMPUS, COLLEGES, BUILDINGS, GATES, ME, toLocal, inCampus, distToBoundary, roomsOf, floorOfRoom, planOf } from './data.js';
+import { CAMPUS, COLLEGES, BUILDINGS, GATES, ME, toLocal, inCampus, distToBoundary, roomsOf, floorOfRoom, planOf, heightAt } from './data.js';
 import { t, nm, getLang, setLang } from './i18n.js';
 import { findRoute, placeOf } from './route.js';
 import { CampusScene } from './scene.js';
@@ -14,8 +14,10 @@ const store = {
   set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
 };
 
-const state = { college: '', building: '', floor: 0 };
-const scene = new CampusScene($('#three'), { onPick: (id) => selectBuilding(id, 0, true) });
+const state = { college: '', building: '', floor: 0, room: '' };
+let scene;
+try { scene = new CampusScene($('#three'), { onPick: (id) => selectBuilding(id, 0, true) }); }
+catch (e) { $('#splash').innerHTML = '<p>이 기기나 브라우저에서 3D 화면(WebGL)을 열 수 없어요. 다른 브라우저로 열어 주세요.<br>3D graphics (WebGL) are not available here. Please try another browser.</p>'; throw e; }
 
 // ---------- 공통 ----------
 function opt(value, label, sel) { return `<option value="${esc(value)}"${sel ? ' selected' : ''}>${esc(label)}</option>`; }
@@ -24,8 +26,9 @@ function buildingOptions(sel, withGates = false) {
   let h = '';
   // '내 위치'는 GPS가 아직 안 켜져 있어도 항상 맨 위에 둠 (길찾기 출발 기본값)
   if (withGates) h += opt('me', `📍 ${nm(ME)}`, sel === 'me');
-  if (withGates) h += GATES.map((g) => opt(g.id, nm(g), sel === g.id)).join('');
-  return h + NAMED.map((b) => opt(b.id, nm(b), sel === b.id)).join('');
+  const group = (label, list) => (list.length ? `<optgroup label="${esc(label)}">${list.map((o) => opt(o.id, nm(o), sel === o.id)).join('')}</optgroup>` : '');
+  h += group(t('gates'), GATES);
+  return h + COLLEGES.map((c) => group(nm(c), NAMED.filter((b) => b.college === c.id))).join('');
 }
 function floorOptions(b, sel, withAll) {
   let h = withAll ? opt(0, t('allFloors'), !sel) : '';
@@ -38,13 +41,13 @@ function applyI18n() {
   document.title = t('appTitle');
   $$('[data-i18n]').forEach((el) => (el.textContent = t(el.dataset.i18n)));
   $$('[data-i18n-ph]').forEach((el) => (el.placeholder = t(el.dataset.i18nPh)));
+  $$('[data-i18n-title]').forEach((el) => { el.title = t(el.dataset.i18nTitle); el.setAttribute('aria-label', el.title); });
   $('#langBtn').textContent = getLang() === 'ko' ? 'EN' : '한국어';
   $('#campusName').textContent = nm(CAMPUS.name);
   $('#campusAddr').textContent = nm(CAMPUS.address);
   $('#navHint').textContent = matchMedia('(pointer: coarse)').matches ? t('navHintTouch') : t('navHintMouse');
   scene.setMyLabel(t('me'));
   scene.setDoorText({ in: t('doorIn'), out: t('doorOut') });
-  $('#gpsBtn').title = t('gpsBtn');
   $('#gpsMsg .stop').title = t('gpsStop');
   if (gps.msgKey) gpsMsg(gps.msgKey, gps.msgN);
   renderExplore();
@@ -55,6 +58,7 @@ function applyI18n() {
 
 // ---------- 탭 / 패널 ----------
 function showTab(name) {
+  closeResults();
   $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
   $$('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== name));
   $('#panel').classList.add('open');
@@ -94,21 +98,27 @@ function renderExplore() {
     </dl>
     ${b.doors.length ? `<p class="muted small">${t('doorsNote')}</p>` : ''}
     ${b.facilities ? `<p class="muted">${t('facilities')} <span class="est">${t('vrSrc')}</span></p><p class="facil">${b.facilities.map(esc).join(' · ')}</p>` : ''}
-    ${rooms.length ? `<p class="muted">${t('rooms')} · ${state.floor}${t('floorUnit')} <span class="est">${t(planOf(b, state.floor) ? 'roomsPlan' : b.realRooms ? 'roomsReal' : 'estimate')}</span></p><div class="chips">${rooms.map((r) => `<button class="chip" data-room="${r}">${r}</button>`).join('')}</div>` : ''}
-    <div class="row"><button class="primary" id="routeHere">${t('routeHere')}</button></div>`;
+    ${rooms.length ? `<p class="muted">${t('rooms')} · ${state.floor}${t('floorUnit')} <span class="est">${t(planOf(b, state.floor) ? 'roomsPlan' : b.realRooms ? 'roomsReal' : 'estimate')}</span></p><div class="chips">${rooms.map((r) => `<button class="chip${r === state.room ? ' on' : ''}" data-room="${r}">${r}</button>`).join('')}</div>` : ''}
+    ${state.room ? `<p class="roomNote">${esc(t(planOf(b, state.floor) ? 'roomHere' : 'roomFloor').replace('{r}', state.room))}</p>` : ''}
+    <div class="row"><button class="primary" id="routeHere">${t('routeHere')}</button>
+    <div class="pair"><button id="fromHere">${t('fromHere')}</button><button id="shareBtn">${t('share')}</button></div><p id="shareMsg" class="muted" role="status"></p></div>`;
+  $('#fromHere').onclick = () => { routeState.from = b.id; clearRouteView(); renderRouteForm(); showTab('route'); $('#rTo').focus(); };
+  $('#shareBtn').onclick = () => share(linkTo({ b: b.names[0], f: state.floor || '', r: state.room }), nm(b), $('#shareMsg'));
   $('#routeHere').onclick = () => { routeState.to = b.id; routeState.floor = state.floor || 1; renderRouteForm(); showTab('route'); runRoute(); };
   $$('.chip', card).forEach((c) => (c.onclick = () => { routeState.to = b.id; routeState.floor = state.floor; renderRouteForm(); showTab('route'); runRoute(); }));
 }
-function selectBuilding(id, floor = 0, fromScene = false) {
+function selectBuilding(id, floor = 0, fromScene = false, room = '') {
   const b = byId(id);
   state.building = id;
   state.floor = floor;
+  state.room = room;
+  if (b?.named && !b.field) remember({ id, floor, room });
   if (b && ((state.college && state.college !== b.college) || !b.named)) state.college = b.college;
   renderExplore();
   if (fromScene || b) showTab('explore'); // 패널을 먼저 펼쳐야 카메라가 패널 위쪽에 건물을 맞춤
-  scene.setFocus(id || null, floor || null);
+  scene.setFocus(id || null, floor || null, true, room || null);
 }
-$('#selCollege').addEventListener('change', (e) => { state.college = e.target.value; state.building = ''; state.floor = 0; renderExplore(); scene.setFocus(null, null); });
+$('#selCollege').addEventListener('change', (e) => { state.college = e.target.value; state.building = ''; state.floor = 0; state.room = ''; renderExplore(); scene.setFocus(null, null); });
 $('#selBuilding').addEventListener('change', (e) => selectBuilding(e.target.value, 0));
 $('#selFloor').addEventListener('change', (e) => selectBuilding(state.building, +e.target.value));
 // 이동 버튼 (누르고 있으면 계속)
@@ -123,7 +133,7 @@ $$('[data-nav]').forEach((b) => {
 // (애니메이션 중에도 맞도록 위치 대신 크기로 계산: 펼침=패널 높이, 접힘=손잡이+탭 높이)
 scene.insetFn = () => homeInset();
 const homeInset = () => (!isNarrow() ? 0 : $('#panel').classList.contains('open') ? $('#panel').offsetHeight : $('#grab').offsetHeight + $('.tabs').offsetHeight);
-$('#homeBtn').addEventListener('click', () => { state.building = ''; state.floor = 0; renderExplore(); clearRouteView(); scene.goHome(homeInset()); });
+$('#homeBtn').addEventListener('click', () => { state.building = ''; state.floor = 0; state.room = ''; renderExplore(); clearRouteView(); scene.goHome(homeInset()); });
 
 // ---------- GPS 내 위치 ----------
 const gps = { watch: null, first: true, msgKey: '', msgN: '', last: null };
@@ -212,7 +222,8 @@ function renderRouteForm() {
   $('#rFrom').innerHTML = buildingOptions(routeState.from, true);
   $('#rTo').innerHTML = buildingOptions(routeState.to);
   const b = byId(routeState.to);
-  if (b && routeState.floor > b.floors) routeState.floor = 1;
+  if (routeState.floor > (b?.floors || 1)) routeState.floor = 1;
+  $('#rSwap').disabled = routeState.from === 'me'; // '내 위치'는 도착지가 될 수 없음
   $('#rFloor').innerHTML = floorOptions(b, routeState.floor, false);
   $('#rBarrier').checked = routeState.barrier;
   $('#rRain').checked = routeState.rain;
@@ -231,6 +242,7 @@ function readRouteForm() {
 // quiet: GPS가 움직여서 다시 그릴 때 (카메라는 그대로)
 function runRoute(quiet = false) {
   routeState.lastMsg = '';
+  if (routeState.from === routeState.to) { clearRouteView(); routeMsg('samePlace'); return null; }
   let from = routeState.from, outsideGate = null;
   if (from === 'me' && ME.x == null) {
     if (gps.last && gps.last.away > 50) { outsideGate = nearestGate(gps.last); from = outsideGate.id; }
@@ -270,10 +282,35 @@ function runRoute(quiet = false) {
     </div>
     ${r.from.id === 'me' && r.fromB && r.fromDoor ? `<p class="muted">${esc(t('rFromInside').replace('{b}', nm(r.fromB)).replace('{d}', t(r.fromDoor.t === 'in' ? 'doorIn' : 'doorOut')))}</p>` : ''}
     <p class="steps">${steps}${floor > 1 ? ` → ${floor}${t('floorUnit')}` : ''}</p>
-    ${r.noElevator ? `<p class="warn">${t('warnNoElevator')}</p>` : ''}`;
+    <p class="muted">⛰ ${esc(climbText(r.pts))} <span class="est">${t('climbSrc')}</span></p>
+    ${r.noElevator ? `<p class="warn">${t('warnNoElevator')}</p>` : ''}
+    <button type="button" id="shareRoute">${t('share')}</button><p id="shareRouteMsg" class="muted" role="status"></p>`;
+  const key = (id) => byId(id)?.names[0] || GATES.find((g) => g.id === id)?.ko || '';
+  $('#shareRoute').onclick = () => share(linkTo({ from: key(routeState.from), to: key(routeState.to), f: routeState.floor > 1 ? routeState.floor : '' }), nm(r.to), $('#shareRouteMsg'));
   return r;
 }
+// 경로를 5m마다 재어 오르막·내리막 합계를 냄. 1m보다 작은 오르내림은 자료 오차로 보고 뺌
+function climbText(pts) {
+  let up = 0, down = 0, ref = heightAt(...pts[0]);
+  for (let i = 1; i < pts.length; i++) {
+    const [ax, az] = pts[i - 1], [bx, bz] = pts[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 5));
+    for (let k = 1; k <= n; k++) {
+      const d = heightAt(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n) - ref;
+      if (Math.abs(d) < 1) continue;
+      if (d > 0) up += d; else down -= d;
+      ref += d;
+    }
+  }
+  return t('climb').replace('{u}', Math.round(up)).replace('{d}', Math.round(down));
+}
 ['#rFrom', '#rTo', '#rFloor', '#rBarrier', '#rRain', '#rFast'].forEach((s) => $(s).addEventListener('change', () => { readRouteForm(); if (s === '#rTo') renderRouteForm(); }));
+$('#rSwap').addEventListener('click', () => {
+  readRouteForm();
+  [routeState.from, routeState.to] = [routeState.to, routeState.from];
+  routeState.floor = 1;
+  renderRouteForm(); readRouteForm();
+  if (route.active) runRoute();
+});
 $('#rGo').addEventListener('click', () => { readRouteForm(); runRoute(); if (isNarrow() && (route.active || route.waiting)) $('#panel').classList.remove('open'); });
 // 패널을 내렸을 때 화면 위에 보이는 경로 요약 (모바일)
 function showRouteBar(r, floor) {
@@ -298,35 +335,108 @@ function search(q) {
     if (!hit) continue;
     if (m && nameQ) {
       const floor = floorOfRoom(b, m[2]);
-      if (floor) res.push({ b, floor, label: `${nm(b)} ${m[2]} · ${floor}${t('floorUnit')}` });
+      if (floor) res.push({ b, floor, room: m[2].toUpperCase(), label: `${nm(b)} ${m[2]} · ${floor}${t('floorUnit')}` });
       else res.push({ b, floor: 0, label: `${nm(b)} · ${t('noRoom')}`, miss: true }); // 강의실 번호가 틀리면 앞의 건물로
     } else if (!m) res.push({ b, floor: 0, label: nm(b) });
+    else {
+      // 번호만 입력: 진짜 강의실 자료(층별 안내도·학교 시간표)가 있는 건물에서만 찾음
+      const floor = b.realRooms || planOf(b, 1) ? floorOfRoom(b, m[2]) : 0;
+      if (floor) res.push({ b, floor, room: m[2].toUpperCase(), label: `${nm(b)} ${m[2]} · ${floor}${t('floorUnit')}` });
+    }
+  }
+  // 건물 안 시설 (카페·편의점·식당 등, 학교 VR 투어 자료)
+  if (!m) for (const b of NAMED) {
+    if (res.some((r) => r.b === b)) continue;
+    const f = b.facilities?.find((x) => x.replace(/\s/g, '').toLowerCase().includes(nameQ));
+    if (f) res.push({ b, floor: 0, label: `${f} · ${nm(b)}` });
   }
   // 맞는 강의실이 있으면 그것을 앞에, 번호를 못 찾은 건물은 뒤에
   res.sort((p, q) => (p.miss ? 1 : 0) - (q.miss ? 1 : 0));
-  return res.slice(0, 8);
+  return res.slice(0, 12);
 }
 function goResult(r) {
   state.college = r.b.college;
-  selectBuilding(r.b.id, r.floor);
-  $('#results').innerHTML = '';
+  selectBuilding(r.b.id, r.floor, false, r.room);
+  closeResults();
   $('#q').value = '';
   $('#q').blur();
-  if (isNarrow()) $('#panel').classList.remove('open');
+  // 모바일: 패널을 접고, 넓어진 화면 가운데에 다시 맞춤
+  if (isNarrow()) { $('#panel').classList.remove('open'); scene.setFocus(state.building, state.floor || null, true, state.room || null); }
 }
-$('#q').addEventListener('input', (e) => {
-  const res = search(e.target.value);
-  $('#results').innerHTML = res.map((r, i) => `<li data-i="${i}">${esc(r.label)}</li>`).join('');
-  $$('#results li').forEach((li) => (li.onclick = () => goResult(res[+li.dataset.i])));
-});
-// Enter: 첫 번째 결과(건물 또는 강의실)로 바로 이동. 결과가 없으면 안내
+// 결과 목록: ↑↓로 고르고 Enter로 이동, Esc·바깥 누르기로 닫음
+let shown = [], cur = -1;
+function closeResults() { shown = []; cur = -1; $('#results').innerHTML = ''; }
+function showResults(res, head = '') {
+  shown = res; cur = -1;
+  $('#results').innerHTML = (head ? `<li class="muted head">${esc(head)}</li>` : '') + res.map((r, i) => `<li data-i="${i}">${esc(r.label)}</li>`).join('');
+  $$('#results li[data-i]').forEach((li) => (li.onclick = () => goResult(res[+li.dataset.i])));
+}
+function suggest() { $('#q').value.trim() ? showResults(search($('#q').value)) : showRecent(); }
+function noResultText(q) { return t(/^\d{3,4}[a-z]?호?$/i.test(q.trim()) ? 'noRoomAny' : 'noResult'); }
+$('#q').addEventListener('input', suggest);
+$('#q').addEventListener('focus', suggest);
 $('#q').addEventListener('keydown', (e) => {
-  if (e.key !== 'Enter' || e.isComposing) return;
-  e.preventDefault();
-  const res = search(e.target.value);
-  if (res.length) goResult(res[0]);
-  else if (e.target.value.trim()) $('#results').innerHTML = `<li class="muted">${esc(t('noResult'))}</li>`;
+  if (e.isComposing) return;
+  if (e.key === 'Escape') { closeResults(); e.target.blur(); }
+  else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && shown.length) {
+    e.preventDefault();
+    cur = (cur + (e.key === 'ArrowDown' ? 1 : -1) + shown.length + (cur < 0 && e.key === 'ArrowUp' ? 1 : 0)) % shown.length;
+    $$('#results li[data-i]').forEach((li, i) => { li.classList.toggle('cur', i === cur); if (i === cur) li.scrollIntoView({ block: 'nearest' }); });
+  } else if (e.key === 'Enter') {
+    // 고른 결과, 없으면 첫 번째 결과(건물 또는 강의실)로 바로 이동. 결과가 없으면 안내
+    e.preventDefault();
+    if (!e.target.value.trim() && cur < 0) return;
+    if (cur < 0) shown = search(e.target.value);
+    if (shown.length) goResult(shown[Math.max(0, cur)]);
+    else $('#results').innerHTML = `<li class="muted">${esc(noResultText(e.target.value))}</li>`;
+  }
 });
+document.addEventListener('pointerdown', (e) => { if (!e.target.closest('.search')) closeResults(); }, true);
+
+// 최근 본 곳 (이 기기에만 저장)
+function remember(r) {
+  const list = store.get('du_recent', []).filter((x) => x.id !== r.id || (r.room && x.room !== r.room));
+  store.set('du_recent', [r, ...list].slice(0, 5));
+}
+function showRecent() {
+  const list = store.get('du_recent', []).map((x) => ({ b: byId(x.id), floor: x.floor, room: x.room })).filter((x) => x.b);
+  if (list.length) showResults(list.map((x) => ({ ...x, label: `${nm(x.b)}${x.room ? ` ${x.room}` : ''}${x.floor ? ` · ${x.floor}${t('floorUnit')}` : ''}` })), t('recent'));
+  else closeResults();
+}
+
+// ---------- 공유 링크 ----------
+// 예: …/DU-3D-Map/#b=공학7관&f=3&r=7305 (건물·층·강의실), #from=정문&to=성산홀&f=2 (길찾기)
+const SITE = 'https://yellowbear7204.github.io/DU-3D-Map/';
+function linkTo(params) {
+  const h = new URLSearchParams(Object.entries(params).filter(([, v]) => v));
+  // 앱(APK) 안의 주소는 https://localhost 라서 웹 사이트 주소로 바꿔 줌
+  const base = location.hostname === 'localhost' && !import.meta.env.DEV ? SITE : location.origin + location.pathname;
+  return `${base}#${h}`;
+}
+async function share(url, title, msg) {
+  if (navigator.share && matchMedia('(pointer: coarse)').matches) {
+    try { await navigator.share({ title: `${t('appTitle')} · ${title}`, url }); return; } catch (e) { if (e.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(url); msg.textContent = t('shared'); } catch { msg.textContent = `${t('shareFail')} ${url}`; }
+}
+function openLink() {
+  const h = new URLSearchParams(location.hash.slice(1));
+  const find = (n) => NAMED.find((b) => b.names.includes(n)) || GATES.find((g) => g.ko === n);
+  const floorIn = (b) => Math.min(Math.max(0, parseInt(h.get('f'), 10) || 0), b.floors || 1);
+  const b = find(h.get('b')), to = find(h.get('to'));
+  if (b?.names) {
+    const r = h.get('r') || '', floor = (r && floorOfRoom(b, r)) || floorIn(b);
+    selectBuilding(b.id, floor, false, r && floorOfRoom(b, r) ? r.toUpperCase() : '');
+  } else if (to) {
+    routeState.from = find(h.get('from'))?.id || 'me';
+    routeState.to = to.id;
+    routeState.floor = floorIn(to) || 1;
+    renderRouteForm(); showTab('route');
+    if (routeState.from !== 'me') runRoute(); // '내 위치' 출발은 위치 권한을 묻게 되므로 버튼을 눌렀을 때만
+  } else return false;
+  return true;
+}
+window.addEventListener('hashchange', openLink);
 
 // ---------- 3D / 실제 지도 ----------
 let kakaoMapReady = false;
@@ -357,7 +467,11 @@ function setDevice(d, first = false) {
   $$('#deviceSeg button').forEach((b) => b.classList.toggle('on', b.dataset.device === d));
   // 모바일은 패널을 접은 채로 시작해 3D 캠퍼스 전체가 보이게
   $('#panel').classList.toggle('open', !isNarrow());
-  setTimeout(() => { scene.resize(); if (!route.active) scene.goHome(homeInset(), first); }, 320);
+  setTimeout(() => {
+    scene.resize();
+    if (first) { scene.goHome(homeInset(), true); openLink(); }
+    else if (!route.active && !state.building) scene.goHome(homeInset());
+  }, 320);
 }
 $$('#deviceSeg button').forEach((b) => b.addEventListener('click', () => setDevice(b.dataset.device)));
 
@@ -367,11 +481,16 @@ $('#langBtn').addEventListener('click', () => { setLang(getLang() === 'ko' ? 'en
 let installEvt;
 window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; $('#installBtn').hidden = false; });
 $('#installBtn').addEventListener('click', async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; $('#installBtn').hidden = true; });
-if ('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('./sw.js');
+if ('serviceWorker' in navigator && import.meta.env.PROD) {
+  navigator.serviceWorker.register('./sw.js');
+  // 지금까지 받은 앱 파일을 저장해 두어 다음에는 인터넷 없이도 열림
+  navigator.serviceWorker.ready.then((reg) => setTimeout(() => reg.active?.postMessage({ type: 'cache', urls: [location.href.split('#')[0], ...performance.getEntriesByType('resource').map((r) => r.name)].filter((u) => u.startsWith(location.origin)) }), 3000));
+}
 
 applyI18n();
 showTab('explore');
 setDevice('web', true);
 setView('3d');
-// 모바일: 안내문은 두 줄만 보이고 누르면 펼침
+requestAnimationFrame(() => requestAnimationFrame(() => $('#splash').remove()));
+// 안내문은 두 줄만 보이고 누르면 펼침
 $('.est-note').addEventListener('click', (e) => e.currentTarget.classList.toggle('full'));

@@ -103,7 +103,8 @@ export class CampusScene {
     const r = (this.renderer = new THREE.WebGLRenderer({ antialias: true }));
     r.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     r.shadowMap.enabled = true;
-    r.shadowMap.type = THREE.PCFSoftShadowMap;
+    r.shadowMap.type = THREE.PCFShadowMap;
+    r.shadowMap.autoUpdate = false; // 해·건물이 멈춰 있을 때는 그림자를 다시 만들지 않음 (건물이 움직일 때만 갱신)
     container.appendChild(r.domElement);
     this.labels = new CSS2DRenderer();
     this.labels.domElement.className = 'label-layer';
@@ -123,7 +124,7 @@ export class CampusScene {
     c.dampingFactor = 0.12;
     c.maxPolarAngle = 1.45;
     c.minDistance = 25;
-    c.maxDistance = 3200;
+    c.maxDistance = 5200; // 세로로 긴 휴대폰 화면에서도 캠퍼스 전체가 들어오는 거리
     c.screenSpacePanning = false;
     c.zoomToCursor = true;
     c.panSpeed = 1.2;
@@ -159,12 +160,19 @@ export class CampusScene {
     r.setAnimationLoop(() => this.tick());
   }
 
+  // 화면을 다시 그려야 할 때 부름. 아무 변화가 없으면 그리지 않아 배터리를 아낌
+  // (12프레임 이상 그려야 이름표 겹침 정리까지 끝남)
+  invalidate(shadow = false) {
+    this.need = 14;
+    if (shadow) this.renderer.shadowMap.needsUpdate = true;
+  }
+
   buildGround() {
     const base = new THREE.Mesh(new THREE.PlaneGeometry(9000, 9000), new THREE.MeshStandardMaterial({ color: '#e6e9dd' }));
     base.rotation.x = -Math.PI / 2;
     base.position.y = -0.2;
     this.scene.add(base);
-    const tex = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'campus/ground.jpg?v=kakao-roads-20261205');
+    const tex = new THREE.TextureLoader().load(import.meta.env.BASE_URL + 'campus/ground.jpg?v=kakao-roads-20261205', () => this.invalidate());
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 8;
     // 지형: 5m 격자 삼각형 중 파란 선(캠퍼스 범위) 안에 있는 것만 그림. 선 자체는 그리지 않음
@@ -433,7 +441,8 @@ export class CampusScene {
   refreshLabels() {
     for (const { b, label } of this.buildings.values()) if (label) label.element.querySelector('.txt').textContent = nm(b);
     for (const l of this.extraLabels || []) l.element.textContent = nm(l.userData.item);
-    if (this.focus.floor) this.setFocus(this.focus.building, this.focus.floor, false);
+    if (this.focus.floor) this.setFocus(this.focus.building, this.focus.floor, false, this.focus.room);
+    this.invalidate();
   }
 
   bindPicking() {
@@ -511,6 +520,7 @@ export class CampusScene {
     this.labels.setSize(w, h);
     this.camera.aspect = w / h;
     this.camera.updateProjectionMatrix();
+    this.invalidate(true);
   }
 
   flyTo(target, distance, dir = new THREE.Vector3(0.45, 0.8, 1).normalize()) {
@@ -609,8 +619,12 @@ export class CampusScene {
     this.planGroup.clear();
   }
 
-  setFocus(buildingId, floor, move = true) {
-    this.focus = { building: buildingId, floor };
+  // room: 강조할 강의실 번호. 층별 안내도로 실제 위치를 아는 방만 3D에서 강조됨
+  setFocus(buildingId, floor, move = true, room = null) {
+    if (!this.buildings.has(buildingId)) buildingId = null; // 출입문(정문 등)이 도착지일 때
+    this.focus = { building: buildingId, floor, room };
+    this.hitRoom = null;
+    this.invalidate(true);
     this.clearPlan();
     for (const [id, item] of this.buildings) {
       const sel = id === buildingId;
@@ -624,6 +638,7 @@ export class CampusScene {
           else if (n < floor) f.targetOpacity = 0.55;
           else f.mesh.visible = false;
         }
+        if (n) f.mesh.castShadow = f.targetOpacity > 0.5; // 비쳐 보이는 층·건물은 그림자를 드리우지 않음
       });
       if (item.label) {
         item.label.visible = !buildingId || sel;
@@ -637,7 +652,10 @@ export class CampusScene {
     if (move) {
       const y = floor ? (floor - 1) * FLOOR_H : (b.floors * FLOOR_H) / 2;
       const size = Math.max(b.rect.w, b.rect.d);
-      this.flyTo(new THREE.Vector3(b.x, b.base + y, b.z), size * (floor ? 1.5 : 2.2) + 50);
+      if (this.hitRoom) {
+        this.planGroup.updateMatrixWorld(true);
+        this.flyTo(this.hitRoom.getWorldPosition(new THREE.Vector3()), size * 0.8 + 40);
+      } else this.flyTo(new THREE.Vector3(b.x, b.base + y, b.z), size * (floor ? 1.5 : 2.2) + 50);
     }
   }
 
@@ -650,11 +668,20 @@ export class CampusScene {
     const along = b.rect.w >= b.rect.d;
     const L = Math.max(b.rect.w, b.rect.d), Sd = Math.min(b.rect.w, b.rect.d);
     const put = (mesh, l, s, y) => { mesh.position.set(along ? l : s, y, along ? s : l); if (!along) mesh.rotation.y = Math.PI / 2; root.add(mesh); return mesh; };
-    const tag = (mesh, text, cls, dy) => {
-      if (!text) return;
+    // num이 있으면 '번호 + 이름'으로 나눠 두어, 좁을 때는 번호만 보이게 함 (declutter)
+    const tag = (mesh, text, cls, dy, num) => {
+      if (!text && !num) return;
       const el = document.createElement('div');
-      el.className = 'label room ' + (cls || '');
-      el.textContent = text;
+      const hit = num && this.focus.room === num;
+      el.className = 'label room ' + (cls || '') + (hit ? ' hit' : '');
+      if (num) {
+        el.append(Object.assign(document.createElement('b'), { textContent: num }));
+        if (text) el.append(Object.assign(document.createElement('span'), { textContent: ' ' + text }));
+      } else el.textContent = text;
+      if (hit) {
+        this.hitRoom = mesh;
+        mesh.traverse((o) => { if (o.isMesh) o.material = new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#b91c1c', emissiveIntensity: 0.35 }); });
+      }
       const o = new CSS2DObject(el);
       o.position.copy(mesh.position).add(new THREE.Vector3(0, dy, 0));
       root.add(o);
@@ -699,7 +726,8 @@ export class CampusScene {
         const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#fdba74' }));
         m.rotation.x = -Math.PI / 2; m.position.y = 0.4; m.castShadow = true; root.add(m);
         const anchor = put(new THREE.Object3D(), cx, cy, 0);
-        tag(anchor, r[1] ? `${r[1]}호 ${r[0]}` : r[0], 'plan lounge', 3.4);
+        tag(anchor, r[0], 'plan lounge', 3.4, r[1]);
+        if (this.hitRoom === anchor) m.material = new THREE.MeshStandardMaterial({ color: '#ef4444', emissive: '#b91c1c', emissiveIntensity: 0.35 });
       });
       const rest = { ...plan, top: plan.top.filter((r) => r[4] !== 'wing'), bottom: plan.bottom.filter((r) => r[4] !== 'wing') };
       this.buildRealPlan(b, floor, rest, { put, tag, L, Sd, loc });
@@ -751,8 +779,7 @@ export class CampusScene {
       const mat = r.kind === 'elev' ? mats.elev : isSpan ? mats.big : /교수$/.test(r.name) ? mats.prof : r.num ? mats.lab : mats.room;
       const m = put(new THREE.Mesh(new THREE.BoxGeometry(Math.max(0.6, r.l1 - r.l0), 2.6, Math.max(0.6, r.s1 - r.s0)), mat), lc, (r.s0 + r.s1) / 2, 1.7);
       m.castShadow = true;
-      const text = r.kind === 'elev' ? `🛗 ${t('elev')}` : r.num ? `${r.num}호 ${r.name}` : r.name;
-      tag(m, text, 'plan ' + (r.kind === 'elev' ? 'core' : /교수$/.test(r.name) ? 'prof' : isSpan ? 'lounge' : ''), 2.5);
+      tag(m, r.kind === 'elev' ? `🛗 ${t('elev')}` : r.name, 'plan ' + (r.kind === 'elev' ? 'core' : /교수$/.test(r.name) ? 'prof' : isSpan ? 'lounge' : ''), 2.5, r.kind === 'elev' ? null : r.num);
     }
   }
 
@@ -806,6 +833,7 @@ export class CampusScene {
 
   showRoute(route, floor = 1) {
     this.clearRoute();
+    this.invalidate();
     const pts = route.pts.map(([x, z]) => new THREE.Vector3(x, heightAt(x, z) + 1.5, z));
     const last = pts[pts.length - 1];
     const path = new THREE.CurvePath();
@@ -843,7 +871,7 @@ export class CampusScene {
     // 카메라 이동은 부르는 쪽(main.js fitPoints)에서 함 — 내 위치가 움직여 다시 그릴 때는 화면을 그대로 둠
   }
 
-  clearRoute() { this.routeGroup.clear(); this.pin = null; this.showDoorsFor(this.focus.building ? [this.focus.building] : []); }
+  clearRoute() { this.invalidate(); this.routeGroup.clear(); this.pin = null; this.showDoorsFor(this.focus.building ? [this.focus.building] : []); }
 
   // GPS 내 위치 표시: p = { x, z, acc(m), heading(도) } 또는 null
   setMyLocation(p) {
@@ -869,6 +897,7 @@ export class CampusScene {
       this.me = { g, ring, acc, arrow, arrowHolder, label };
     }
     const m = this.me;
+    this.invalidate();
     m.g.visible = !!p;
     m.label.visible = !!p;
     if (!p) return;
@@ -894,6 +923,7 @@ export class CampusScene {
       for (const l of this.extraLabels || []) if (l.userData.item.kind === 'p') l.visible = near;
     }
     if (this.anim) {
+      this.invalidate();
       const a = this.anim;
       a.t = Math.min(1, a.t + dt / 0.9);
       const k = 1 - Math.pow(1 - a.t, 3);
@@ -907,39 +937,65 @@ export class CampusScene {
         if (Math.abs(f.targetY - f.mesh.position.y) < 0.01 && Math.abs(f.targetOpacity - f.opacity) < 0.005) continue;
         f.mesh.position.y += (f.targetY - f.mesh.position.y) * lerpK;
         f.opacity += (f.targetOpacity - f.opacity) * lerpK;
+        this.invalidate(true);
         const mats = Array.isArray(f.mesh.material) ? f.mesh.material : [f.mesh.material];
         for (const m of mats) { m.opacity = f.opacity; m.depthWrite = f.opacity > 0.9; }
       }
-    }
-    if (this.pin) {
-      this.pin.rotation.y += dt * 2;
     }
     if (this.me?.g.visible) {
       this.mePulse = ((this.mePulse || 0) + dt * 0.8) % 1;
       this.me.ring.scale.setScalar(6 + this.mePulse * 22);
       this.me.ring.material.opacity = 0.7 * (1 - this.mePulse);
+      if ((this.meFrame = (this.meFrame || 0) + 1) % 3 === 0) this.need = Math.max(this.need || 0, 1); // 깜박임만 있을 때는 3프레임에 한 번
     }
     const tg = this.controls.target;
     const cx = THREE.MathUtils.clamp(tg.x, -950, 950) - tg.x, cz = THREE.MathUtils.clamp(tg.z, -850, 650) - tg.z;
     if (cx || cz) { tg.x += cx; tg.z += cz; this.camera.position.x += cx; this.camera.position.z += cz; }
-    this.controls.update();
+    if (this.controls.update() || cx || cz) this.invalidate();
+    if (!this.need) return;
+    this.need--;
+    // 멀리서 전체를 볼 때 캠퍼스가 안개에 묻혀 뿌옇게 보이지 않도록 안개를 카메라 거리만큼 뒤로 밈
+    const fog = this.scene.fog;
+    fog.near = Math.max(2400, this.camera.position.distanceTo(tg) * 1.4);
+    fog.far = fog.near + 2100;
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
-    if ((this.frame = (this.frame || 0) + 1) % 12 === 0) this.declutter();
+    this.frame = (this.frame || 0) + 1;
+    if (this.frame % 12 === 0 || this.need === 0) this.declutter();
   }
 
-  // 겹치는 건물 라벨 숨기기 (큰 건물 라벨 우선)
+  // 겹치는 이름표 정리. 앞 순서가 자리를 먼저 차지하고, 겹치면 숨김
+  // 강조한 강의실 → 정문 등 출입문 → 건물(큰 것부터) → 강의실 → 장소 → 주차장
+  // 강의실은 숨기기 전에 번호만 짧게 보여 줌
   declutter() {
-    if (!this.labelOrder) this.labelOrder = [...this.buildings.values()].filter((x) => x.label).sort((a, b) => b.b.area - a.b.area);
+    if (!this.labelOrder) this.labelOrder = [...this.buildings.values()].filter((x) => x.label).sort((a, b) => b.b.area - a.b.area).map((x) => x.label);
+    const kind = (k) => this.extraLabels.filter((l) => k(l.userData.item.kind));
+    const rooms = [];
+    this.planGroup.traverse((o) => { if (o.isCSS2DObject) rooms.push(o); });
+    const rank = (o) => (o.element.classList.contains('hit') ? 0 : /lounge|core/.test(o.element.className) ? 1 : o.element.querySelector('b') ? 2 : 3);
+    rooms.sort((a, b) => rank(a) - rank(b));
+    const hit = rooms.filter((o) => rank(o) === 0);
+    const list = [...hit, ...kind((k) => !k), ...this.labelOrder, ...rooms.slice(hit.length), ...kind((k) => k && k !== 'p'), ...kind((k) => k === 'p')];
+    // 크기를 먼저 모두 읽고 나서 바꿈 (읽기·쓰기를 섞으면 느려짐)
+    const seen = list.filter((o) => o.visible && o.element.style.display !== 'none').map((o) => ({ el: o.element, r: o.element.getBoundingClientRect(), room: rooms.includes(o) })).filter((x) => x.r.width);
     const placed = [];
-    for (const { label } of this.labelOrder) {
-      const el = label.element;
-      if (!label.visible || el.style.display === 'none') { el.classList.remove('hidden-overlap'); continue; }
-      el.classList.remove('hidden-overlap');
-      const r = el.getBoundingClientRect();
-      if (!r.width) continue;
-      if (placed.some((p) => r.left < p.right + 2 && r.right > p.left - 2 && r.top < p.bottom + 2 && r.bottom > p.top - 2)) el.classList.add('hidden-overlap');
-      else placed.push(r);
+    const free = (r) => !placed.some((p) => r.left < p.right + 2 && r.right > p.left - 2 && r.top < p.bottom + 2 && r.bottom > p.top - 2);
+    const box = (cx, cy, [w, h]) => ({ left: cx - w / 2, right: cx + w / 2, top: cy - h / 2, bottom: cy + h / 2 });
+    for (const { el, r, room } of seen) {
+      let use = r, short = false;
+      if (room && el.querySelector('b + span')) {
+        if (!el._size) {
+          const size = (on) => { el.classList.toggle('short', on); const q = el.getBoundingClientRect(); return [q.width, q.height]; };
+          el._size = { short: size(true), full: size(false) };
+        }
+        const cx = (r.left + r.right) / 2, cy = (r.top + r.bottom) / 2;
+        use = box(cx, cy, el._size.full);
+        if (!free(use)) { short = true; use = box(cx, cy, el._size.short); }
+        el.classList.toggle('short', short);
+      }
+      const ok = free(use);
+      el.classList.toggle('hidden-overlap', !ok);
+      if (ok) placed.push(use);
     }
   }
 }

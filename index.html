@@ -20,7 +20,7 @@
         <div><b data-i18n="appTitle">대구대학교 3D맵</b><small id="campusName"></small></div>
       </div>
       <div class="search">
-        <input id="q" type="search" autocomplete="off" data-i18n-ph="search" />
+        <input id="q" type="search" enterkeyhint="search" autocomplete="off" aria-controls="results" data-i18n-ph="search" />
         <ul id="results"></ul>
       </div>
       <div class="actions">
@@ -34,17 +34,18 @@
     <main>
       <div id="stage">
         <div id="three"></div>
+        <div id="splash" class="splash"><i></i><p>3D 캠퍼스를 불러오는 중… · Loading</p></div>
         <div id="map" hidden></div>
         <div id="navPad" class="navpad">
-          <button id="homeBtn" title="처음 화면">⌂</button>
-          <button data-nav="zin" title="확대 (+)">＋</button>
-          <button data-nav="zout" title="축소 (−)">－</button>
-          <button data-nav="rl" title="왼쪽 회전 (Q)">⟲</button>
-          <button data-nav="rr" title="오른쪽 회전 (E)">⟳</button>
-          <button data-nav="tup" title="세우기 (R)">⤒</button>
-          <button data-nav="tdn" title="눕히기 (F)">⤓</button>
-          <button data-nav="top" title="위에서 보기">2D</button>
-          <button id="gpsBtn" class="gps" title="내 위치 (GPS)">◎</button>
+          <button id="homeBtn" data-i18n-title="navHome">⌂</button>
+          <button data-nav="zin" data-i18n-title="navIn">＋</button>
+          <button data-nav="zout" data-i18n-title="navOut">－</button>
+          <button data-nav="rl" data-i18n-title="navRl">⟲</button>
+          <button data-nav="rr" data-i18n-title="navRr">⟳</button>
+          <button data-nav="tup" data-i18n-title="navUp">⤒</button>
+          <button data-nav="tdn" data-i18n-title="navDown">⤓</button>
+          <button data-nav="top" data-i18n-title="navTop">2D</button>
+          <button id="gpsBtn" class="gps" data-i18n-title="gpsBtn">◎</button>
         </div>
         <div id="gpsMsg" class="gpsmsg" hidden><span class="txt"></span><button type="button" class="stop">✕</button></div>
         <div id="navHint" class="navhint"></div>
@@ -68,7 +69,7 @@
         </section>
 
         <section data-pane="route" hidden>
-          <label><span data-i18n="from"></span><select id="rFrom"></select></label>
+          <div class="fromRow"><label><span data-i18n="from"></span><select id="rFrom"></select></label><button type="button" id="rSwap" data-i18n-title="swap">⇅</button></div>
           <div class="two">
             <label><span data-i18n="to"></span><select id="rTo"></select></label>
             <label><span data-i18n="toFloor"></span><select id="rFloor"></select></label>
