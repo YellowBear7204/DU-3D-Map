@@ -10,7 +10,12 @@ const DICT = {
     noRoomAny: '그 번호의 강의실 자료가 없어요. 건물 이름과 함께 입력해 보세요 (예: 공학7관 7305)', recent: '최근 본 곳',
     roomHere: '{r}호를 지도에 빨간색으로 표시했어요.', roomFloor: '{r}호는 이 층에 있어요. 층 안의 정확한 위치 자료는 아직 없어요.',
     fromHere: '여기서 출발', share: '링크 공유', shared: '링크를 복사했어요', shareFail: '복사하지 못했어요. 이 주소를 직접 복사해 주세요:',
-    swap: '출발·도착 바꾸기', gates: '출입문', samePlace: '출발지와 도착지가 같아요.', climb: '오르막 약 {u}m · 내리막 약 {d}m', climbSrc: '지형 자료 기준',
+    swap: '출발·도착 바꾸기', gates: '출입문', samePlace: '출발지와 도착지가 같아요.', climb: '오르막 약 {u}m · 내리막 약 {d}m · 가장 가파른 곳 약 {s}%', climbSrc: '지형 자료 기준',
+    barrierNote: '계단 위치 자료가 아직 없어서 길에 계단이 있을 수 있어요. 경사가 완만한 길을 우선했어요.', rainNote: '건물 안을 지나는 {n}m는 실제 통로와 다를 수 있고, 문이 잠겨 있을 수도 있어요.',
+    navNorth: '북쪽을 위로', steps: '길 안내', dirs: '북쪽,북동쪽,동쪽,남동쪽,남쪽,남서쪽,서쪽,북서쪽', near: '{b} 근처에서 ', cross: ' · 횡단보도 {n}곳', arrive: '{b} 도착',
+    s_start: '{d}으로 {m}m 이동', s_left: '왼쪽으로 돌아 {m}m', s_right: '오른쪽으로 돌아 {m}m', s_slightLeft: '왼쪽 방향으로 {m}m', s_slightRight: '오른쪽 방향으로 {m}m', s_back: '뒤로 돌아 {m}m',
+    fav: '즐겨찾기', favAdd: '즐겨찾기에 넣기', favDel: '즐겨찾기에서 빼기', whole: '전체', places: '장소', parkings: '주차장', nearTo: '{p} ({b} 근처)', placeNote: '지도에 빨간 핀으로 표시했어요.',
+    quick: '🍽 식당=식당|☕ 카페=카페|🏪 편의점=편의점|🛋 라운지=라운지|🗂 행정실=행정실|🅿 주차장=주차장|⚽ 운동장=운동장',
     navHome: '처음 화면', navIn: '확대 (+)', navOut: '축소 (−)', navRl: '왼쪽 회전 (Q)', navRr: '오른쪽 회전 (E)', navUp: '세우기 (R)', navDown: '눕히기 (F)', navTop: '위에서 보기',
     tabExplore: '탐색', tabRoute: '길찾기',
     view3d: '3D 캠퍼스', viewMap: '실제 지도',
@@ -19,8 +24,8 @@ const DICT = {
     floors: '층', floorUnit: '층', elevator: '엘리베이터', yes: '있음', no: '없음',
     lounge: '라운지', rooms: '강의실', routeHere: '여기로 길찾기',
     from: '출발', to: '도착', toFloor: '도착 층', go: '경로 찾기',
-    optBarrier: '♿ 배리어 프리 (계단 없는 경로·엘리베이터)', optRain: '☔ 우천 모드 (실내 연결통로 우선)', optBarrierS: '♿ 배리어 프리', optRainS: '☔ 우천 모드',
-    optFast: '⚡ 빠른 길찾기 (입구·출구 중 가장 가까운 곳으로)', optFastS: '⚡ 빠른 길',
+    optBarrier: '♿ 배리어 프리 (완만한 길·엘리베이터 우선)', optRain: '☔ 우천 모드 (건물 안으로 지나가기 우선)', optBarrierS: '♿ 배리어 프리', optRainS: '☔ 우천 모드',
+    optFast: '⚡ 빠른 길찾기 (잔디·공터를 가로질러 더 짧게)', optFastS: '⚡ 빠른 길',
     shape: '모양', shapeRV: '로드뷰로 본 실제 모습(날개별 층수·지붕)', shapeTop: '지도 윤곽을 같은 높이로 올림', rvChecked2: '로드뷰 확인', doorIn: '입구', doorOut: '출구', doorEst: '추정', doorChecked: '확인', rDoors: '{a} → {b}', rFromInside: '{b} 안이라 가장 가까운 {d}부터 안내해요.', doorsTitle: '출입구', doorsNote: '초록=입구 · 주황=출구. 카카오 로드뷰·VR 투어로 직접 확인한 문만 표시해요.',
     distance: '거리', time: '예상 시간', outdoor: '야외 구간', min: '분', m: 'm',
     noRoute: '조건에 맞는 경로가 없습니다.',
@@ -50,14 +55,19 @@ const DICT = {
     noRoomAny: 'No data for that room number. Try it with the building name.', recent: 'Recent',
     roomHere: 'Room {r} is marked in red on the map.', roomFloor: 'Room {r} is on this floor. Its exact position is not in our data yet.',
     fromHere: 'Start here', share: 'Share link', shared: 'Link copied', shareFail: 'Could not copy. Please copy this address:',
-    swap: 'Swap start and destination', gates: 'Gates', samePlace: 'Start and destination are the same.', climb: 'About {u} m up · {d} m down', climbSrc: 'from terrain data',
+    swap: 'Swap start and destination', gates: 'Gates', samePlace: 'Start and destination are the same.', climb: 'About {u} m up · {d} m down · steepest about {s}%', climbSrc: 'from terrain data',
+    barrierNote: 'We have no stair data yet, so there may be stairs on the way. Gentler slopes were preferred.', rainNote: 'The {n} m through buildings may differ from real passages, and doors may be locked.',
+    navNorth: 'North up', steps: 'Directions', dirs: 'north,northeast,east,southeast,south,southwest,west,northwest', near: 'Near {b}, ', cross: ' · {n} crosswalk(s)', arrive: 'Arrive at {b}',
+    s_start: 'Head {d} for {m} m', s_left: 'turn left, {m} m', s_right: 'turn right, {m} m', s_slightLeft: 'bear left, {m} m', s_slightRight: 'bear right, {m} m', s_back: 'turn around, {m} m',
+    fav: 'Favorites', favAdd: 'Add to favorites', favDel: 'Remove from favorites', whole: 'All', places: 'Places', parkings: 'Parking', nearTo: '{p} (near {b})', placeNote: 'Marked with a red pin on the map.',
+    quick: '🍽 Dining=식당|☕ Cafe=카페|🏪 Store=편의점|🛋 Lounge=라운지|🗂 Office=행정실|🅿 Parking=주차장|⚽ Fields=운동장',
     navHome: 'Whole campus', navIn: 'Zoom in (+)', navOut: 'Zoom out (−)', navRl: 'Rotate left (Q)', navRr: 'Rotate right (E)', navUp: 'Look from above (R)', navDown: 'Lower the view (F)', navTop: 'Top view',
     all: 'All', choose: 'Select', allFloors: 'Whole building',
     floors: 'Floors', floorUnit: 'F', elevator: 'Elevator', yes: 'Yes', no: 'No',
     lounge: 'Lounge', rooms: 'Rooms', routeHere: 'Directions here',
     from: 'From', to: 'To', toFloor: 'Floor', go: 'Find route',
-    optBarrier: '♿ Barrier-free (no stairs, elevators)', optRain: '☔ Rain mode (prefer indoor passages)', optBarrierS: '♿ Barrier-free', optRainS: '☔ Rain mode',
-    optFast: '⚡ Fastest (use whichever entrance or exit is closest)', optFastS: '⚡ Fastest',
+    optBarrier: '♿ Barrier-free (gentle slopes, elevators first)', optRain: '☔ Rain mode (prefer going through buildings)', optBarrierS: '♿ Barrier-free', optRainS: '☔ Rain mode',
+    optFast: '⚡ Shortest (cut across lawns and open ground)', optFastS: '⚡ Fastest',
     shape: 'Shape', shapeRV: 'As seen on Roadview (wings, heights, roofs)', shapeTop: 'Map outline raised evenly', rvChecked2: 'Roadview', doorIn: 'Entrance', doorOut: 'Exit', doorEst: 'estimated', doorChecked: 'checked', rDoors: '{a} → {b}', rFromInside: 'You are at {b}, so directions start from the nearest {d}.', doorsTitle: 'Doors', doorsNote: 'Green = entrance · Orange = exit. Only doors checked on Kakao Roadview and the VR tour are shown.',
     distance: 'Distance', time: 'Time', outdoor: 'Outdoors', min: 'min', m: 'm',
     noRoute: 'No route matches these options.',
@@ -75,8 +85,10 @@ const DICT = {
   },
 };
 
-let lang = localStorage.getItem('du_lang') || (navigator.language?.startsWith('ko') ? 'ko' : 'en');
+let saved = null;
+try { saved = localStorage.getItem('du_lang'); } catch { /* 저장소를 막은 브라우저 */ }
+let lang = saved || (navigator.language?.startsWith('ko') ? 'ko' : 'en');
 export const getLang = () => lang;
-export const setLang = (l) => { lang = l; localStorage.setItem('du_lang', l); };
+export const setLang = (l) => { lang = l; try { localStorage.setItem('du_lang', l); } catch { /* 저장 못 해도 이번 화면에는 적용 */ } };
 export const t = (k) => DICT[lang][k] ?? DICT.ko[k] ?? k;
 export const nm = (o) => (o ? o[lang] ?? o.ko : '');

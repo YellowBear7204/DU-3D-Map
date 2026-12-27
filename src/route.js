@@ -1,4 +1,4 @@
-import { GRID, BUILDINGS, GATES, ME } from './data.js';
+import { GRID, BUILDINGS, GATES, LANDMARKS, PARKING, ME, rawHeight } from './data.js';
 
 // 보행 격자 (data.js 참고)
 //  v0.5.6 1m 격자: 0=못 감 1=인도·보행로·광장 2=차도 가장자리 3=차도 안쪽 4=횡단보도 5=잔디·공터 6=건물
@@ -11,7 +11,7 @@ const CELL = G.cell;
 const toCell = (x, z) => [Math.floor((x - G.x0) / CELL), Math.floor((z - G.z0) / CELL)];
 const toM = (cx, cy) => [G.x0 + (cx + 0.5) * CELL, G.z0 + (cy + 0.5) * CELL];
 
-function costTable({ barrierFree, rain }) {
+function costTable({ barrierFree, rain, fast }) {
   if (!G.walk) return [Infinity, rain ? 2.2 : 1, rain ? 0.8 : 3, barrierFree ? 25 : 5];
   return [
     Infinity,
@@ -19,7 +19,7 @@ function costTable({ barrierFree, rain }) {
     rain ? 2 : 1.35, // 차도 가장자리
     14, // 차도 안쪽 (횡단보도 아닌 곳으로 건너기)
     rain ? 1.6 : 1, // 횡단보도
-    barrierFree ? 30 : rain ? 7 : 5, // 잔디·공터
+    barrierFree ? 30 : fast ? 1.25 : rain ? 7 : 5, // 잔디·공터 (빠른 길은 가로질러 감)
     rain ? 0.9 : Infinity, // 건물: 평소엔 통과 금지, 우천 모드에선 실내로
   ];
 }
@@ -45,7 +45,7 @@ function nearestWalk(x, z, cost) {
 }
 export function placeOf(id) {
   if (id === 'me') return ME.x == null ? undefined : ME;
-  return GATES.find((g) => g.id === id) || BUILDINGS.find((b) => b.id === id);
+  return GATES.find((g) => g.id === id) || BUILDINGS.find((b) => b.id === id) || LANDMARKS.find((l) => l.id === id) || PARKING.find((l) => l.id === id);
 }
 
 // 이진 힙 (숫자 배열로, 1m 격자 230만 칸에서도 빠르게)
@@ -69,6 +69,17 @@ class Heap {
 // 길찾기마다 큰 배열을 새로 만들지 않도록 한 번 만들어 둠 (stamp로 이번 탐색에서 쓴 칸만 구분)
 const DIST = new Float32Array(cells.length), PREV = new Int32Array(cells.length), SEEN = new Uint32Array(cells.length), DONE = new Uint32Array(cells.length);
 let stamp = 0;
+// 배리어 프리: 칸마다 땅 높이(공개 고도 자료). 처음 쓸 때 한 번만 만듦
+let H = null;
+function heights() {
+  if (!H) {
+    H = new Float32Array(cells.length);
+    for (let i = 0; i < cells.length; i++) if (cells[i]) { const [x, z] = toM(i % G.w, (i / G.w) | 0); H[i] = rawHeight(x, z); }
+  }
+  return H;
+}
+// 5%보다 가파르면 점점 비싸게 (10%면 3배, 15%면 5배)
+const steep = (s) => (s > 0.05 ? 1 + (s - 0.05) * 40 : 1);
 
 // 출입구 앞 길 위 점: 벽에서 바깥으로 1.5m (출입구가 벽 위에 있어 그 칸은 건물 칸이므로)
 const doorOut = (d) => ({ x: d.x + d.nx * 1.5, z: d.z + d.nz * 1.5 });
@@ -110,7 +121,8 @@ function endsOf(P, { fast, me }) {
 export function findRoute(fromId, toId, { barrierFree = false, rain = false, floor = 1, fast = false } = {}) {
   const A = placeOf(fromId), B = placeOf(toId);
   if (!A || !B) return null;
-  const cost = costTable({ barrierFree, rain });
+  const cost = costTable({ barrierFree, rain, fast });
+  const hgt = barrierFree ? heights() : null;
   // 출발: 내 위치가 건물 안·앞이면 그 건물 출입구에서
   let fromB = null, sDoors = null;
   if (A.id === 'me') { fromB = buildingAt(A.x, A.z); if (fromB) sDoors = endsOf(fromB, { fast, me: A }); }
@@ -141,19 +153,20 @@ export function findRoute(fromId, toId, { barrierFree = false, rain = false, flo
       if (c === Infinity || DONE[v] === stamp) continue;
       // 대각선으로 건물 모서리를 비집고 지나가지 않게
       if (dx && dy && (cost[cells[uy * G.w + X]] === Infinity || cost[cells[Y * G.w + ux]] === Infinity)) continue;
-      const nd = du + c * (dx && dy ? 1.4142 : 1);
+      const len = dx && dy ? 1.4142 : 1;
+      const nd = du + c * len * (hgt ? steep(Math.abs(hgt[v] - hgt[u]) / (len * CELL)) : 1);
       if (SEEN[v] !== stamp || nd < dist[v]) { SEEN[v] = stamp; dist[v] = nd; prev[v] = u; h.push(nd + hOf(X, Y), v); }
     }
   }
   if (goal < 0) return null;
   const chain = [];
   for (let c = goal; c !== -1; c = prev[c]) chain.unshift(c);
-  let meters = 0, outdoor = 0;
+  let along = 0, inside = 0; // 칸을 따라 잰 길이, 그중 건물 안
   for (let i = 1; i < chain.length; i++) {
     const p = chain[i - 1], c = chain[i];
     const step = (p % G.w !== c % G.w && ((p / G.w) | 0) !== ((c / G.w) | 0) ? 1.4142 : 1) * CELL;
-    meters += step;
-    if (cells[c] !== (G.walk ? 6 : 2)) outdoor += step;
+    along += step;
+    if (cells[c] === (G.walk ? 6 : 2)) inside += step;
   }
   // 계단 모양 경로 펴기: 지나는 칸이 양 끝보다 비싸지 않을 때만 직선으로 (건물·차도 안쪽을 가로지르지 않게)
   const xy = (c) => [c % G.w, (c / G.w) | 0];
@@ -178,19 +191,65 @@ export function findRoute(fromId, toId, { barrierFree = false, rain = false, flo
   const fromDoor = sDoors ? sDoors[sCells.indexOf(chain[0])] : null;
   const toDoor = gDoors ? gDoors[gCells.indexOf(goal)] : null;
   const pts = keep.map((c) => toM(...xy(c)));
-  const add0 = (x, z) => { meters += Math.hypot(x - pts[0][0], z - pts[0][1]); pts.unshift([x, z]); };
-  const add1 = (x, z) => { meters += Math.hypot(x - pts[pts.length - 1][0], z - pts[pts.length - 1][1]); pts.push([x, z]); };
+  const add0 = (x, z) => pts.unshift([x, z]);
+  const add1 = (x, z) => pts.push([x, z]);
   // 출발: 출입구 문 앞에서 (내 위치가 건물 안이면 내 위치 → 출입구), 건물인데 출입구 자료가 없으면 건물 앞 길에서
   if (fromDoor) { add0(fromDoor.x, fromDoor.z); if (A.id === 'me') add0(A.x, A.z); }
   else if (!A.floors || A.id === 'me') add0(A.x, A.z);
   if (toDoor) add1(toDoor.x, toDoor.z);
   else if (!B.floors) add1(B.x, B.z);
   if (pts.length < 2) pts.push([...pts[0]]);
+  // 거리는 화면에 그리는(편) 선을 따라 잼. 칸을 따라 재면 계단 모양 때문에 최대 8% 길게 나왔음
+  const meters = pts.reduce((s, p, i) => (i ? s + Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]) : 0), 0);
+  const indoor = along ? inside * Math.min(1, meters / along) : 0;
   const speed = barrierFree ? 0.9 : 1.2; // m/s (가정치)
   let vertical = 0, noElevator = false;
   if (B.floors && floor > 1) {
     if (barrierFree && !B.elevator) noElevator = true;
     else vertical = barrierFree || B.elevator ? 30 + (floor - 1) * 6 : (floor - 1) * 15;
   }
-  return { pts, meters: Math.round(meters), outdoor: Math.round(outdoor), minutes: Math.max(1, Math.round((meters / speed + vertical) / 60)), noElevator, from: A, to: B, fromB, fromDoor, toDoor, fast };
+  return { pts, meters: Math.round(meters), outdoor: Math.round(meters - indoor), indoor: Math.round(indoor), minutes: Math.max(1, Math.round((meters / speed + vertical) / 60)), noElevator, from: A, to: B, fromB, fromDoor, toDoor, fast };
+}
+
+// 두 점 사이에서 지나는 횡단보도 수
+function crossings(a, b) {
+  const n = Math.max(1, Math.ceil(Math.hypot(b[0] - a[0], b[1] - a[1])));
+  let on = 0, count = 0, off = 9;
+  for (let k = 0; k <= n; k++) {
+    const [X, Y] = toCell(a[0] + ((b[0] - a[0]) * k) / n, a[1] + ((b[1] - a[1]) * k) / n);
+    if (cells[Y * G.w + X] === 4) { if (++on === 3 && off >= 4) { count++; off = 0; } } else { if (on) off = 0; on = 0; off++; }
+  }
+  return count;
+}
+// 길 안내 문장용: 자잘한 꺾임을 펴고(6m), 30도 넘게 꺾이는 곳마다 한 단계로 나눔
+// 결과: [{ p:[x,z], turn:'start|left|right|slightLeft|slightRight|back', meters, cross, dir(0~7, 북부터 시계 방향) }]
+export function routeSteps(pts) {
+  const keep = (a, b) => { // Douglas–Peucker
+    let far = 0, at = -1;
+    const [ax, az] = pts[a], [bx, bz] = pts[b], dx = bx - ax, dz = bz - az, L = dx * dx + dz * dz || 1;
+    for (let i = a + 1; i < b; i++) {
+      const t = Math.max(0, Math.min(1, ((pts[i][0] - ax) * dx + (pts[i][1] - az) * dz) / L));
+      const d = Math.hypot(pts[i][0] - ax - t * dx, pts[i][1] - az - t * dz);
+      if (d > far) { far = d; at = i; }
+    }
+    return far > 6 ? [...keep(a, at), ...keep(at, b).slice(1)] : [a, b];
+  };
+  const idx = keep(0, pts.length - 1), out = [];
+  const len = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); return s; };
+  const cr = (a, b) => { let s = 0; for (let i = a; i < b; i++) s += crossings(pts[i], pts[i + 1]); return s; };
+  let prevA = null;
+  for (let k = 0; k < idx.length - 1; k++) {
+    const p = pts[idx[k]], q = pts[idx[k + 1]], ang = Math.atan2(q[0] - p[0], -(q[1] - p[1])); // 북=0, 시계 방향
+    const meters = len(idx[k], idx[k + 1]), cross = cr(idx[k], idx[k + 1]);
+    let turn = 'start';
+    if (prevA !== null) {
+      const d = (((ang - prevA) * 180) / Math.PI + 540) % 360 - 180, m = Math.abs(d);
+      turn = m < 30 ? '' : m > 150 ? 'back' : (m < 55 ? 'slight' : '') + (d > 0 ? (m < 55 ? 'Right' : 'right') : m < 55 ? 'Left' : 'left');
+    }
+    prevA = ang;
+    const last = out[out.length - 1];
+    if (last && (!turn || meters < 8)) { last.meters += meters; last.cross += cross; }
+    else out.push({ p, turn, meters, cross, dir: Math.round((((ang * 180) / Math.PI + 360) % 360) / 45) % 8 });
+  }
+  return out;
 }

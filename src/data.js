@@ -24,6 +24,15 @@ export function inCampus(x, z) {
   }
   return inside;
 }
+// 같은 z 줄에서 여러 점을 볼 때 쓰는 빠른 판정 (바닥 그리기: 시작 시간을 크게 줄임)
+export function campusRow(z) {
+  const xs = [];
+  for (let i = 0, j = boundary.length - 1; i < boundary.length; j = i++) {
+    const [xi, zi] = boundary[i], [xj, zj] = boundary[j];
+    if ((zi > z) !== (zj > z)) xs.push(((xj - xi) * (z - zi)) / (zj - zi) + xi);
+  }
+  return (x) => { let inside = false; for (const k of xs) if (x < k) inside = !inside; return inside; };
+}
 function distToBoundary(x, z) {
   let best = Infinity;
   for (let i = 0, j = boundary.length - 1; i < boundary.length; j = i++) {
@@ -68,7 +77,7 @@ export const COLLEGES = [
 ];
 const RULES = [
   ['공학', 'eng'], ['디자인예술', 'design'], ['인문', 'hum'], ['사회과학', 'soc'], ['경영', 'biz'], ['사범', 'edu'],
-  ['재활', 'reh'], ['생명과학', 'sci'], ['학사', 'dorm'], ['6호관', 'dorm'], ['기숙사', 'dorm'], ['체육관', 'sport'], ['검도관', 'sport'], ['씨름관', 'sport'], ['수상레저', 'sport'],
+  ['재활', 'reh'], ['생명과학', 'sci'], ['학사', 'dorm'], ['생활관', 'dorm'], ['우사', 'agri'], ['6호관', 'dorm'], ['기숙사', 'dorm'], ['체육관', 'sport'], ['검도관', 'sport'], ['씨름관', 'sport'], ['수상레저', 'sport'],
   ['온실', 'agri'], ['마사', 'agri'], ['돈사', 'agri'], ['계사', 'agri'], ['농장', 'agri'], ['사육장', 'agri'], ['스마트팜', 'agri'], ['사회과학', 'soc'], ['문천관', 'edu'], ['점자도서관', 'edu'], ['유치원', 'edu'],
 ];
 const EN = {
@@ -83,7 +92,13 @@ const EN = {
   '재활과학2관': 'Rehabilitation Sciences Hall 2', '재활과학대학': 'College of Rehabilitation Sciences', '점자도서관': 'Braille Library', '중앙기기원': 'Central Instrument Facility', '창업보육센터2호관': 'Startup Incubation Center 2',
   '창파도서관(중앙도서관)': 'Changpa Library (Central)', '체육관': 'Gymnasium', '학생군사교육관': 'ROTC Hall', '화훼온실': 'Flower Greenhouse', '진로취업관': 'Career Center', 'HACCP교육원': 'HACCP Education Center',
   '테니스장1': 'Tennis Court 1', '테니스장2': 'Tennis Court 2', '테니스장3': 'Tennis Court 3', '농구장1': 'Basketball Court 1', '농구장2': 'Basketball Court 2',
-  '서문': 'West Gate',
+  '서문': 'West Gate', '남동쪽 입구': 'Southeast Entrance',
+  // 아래는 뜻을 옮긴 이름 (학교 공식 영문 이름이 아닐 수 있음)
+  '공학6관': 'Engineering Hall 6', '기기관리동': 'Equipment Management Bldg', '다솜관': 'Dasom Hall', '라이트하우스': 'Lighthouse', '메이커스페이스': 'Makerspace', '비호생활관 후생관': 'Biho Dormitory Welfare Bldg',
+  'CLIFE 라운지': 'C-LIFE Lounge', '사회과학2관': 'Social Sciences Hall 2', '사회과학3관': 'Social Sciences Hall 3', '소동물사육장': 'Small Animal Facility', '우사': 'Cattle Barn', '육묘온실': 'Seedling Greenhouse',
+  '인문대학 교수동': 'Humanities Faculty Bldg', '자유열람관': 'Open Reading Hall', '창업지원관': 'Startup Support Hall', '동편복지관': 'East Welfare Hall', '향토생활관': 'Hyangto Dormitory',
+  '골프장': 'Golf Course', '본관광장': 'Main Plaza', '점자음성식물원': 'Braille & Audio Garden', '휴게터': 'Rest Area', '본부동 쉼터': 'Main Building Rest Area', '농구장3': 'Basketball Court 3',
+  '운동장1': 'Sports Field 1', '운동장2': 'Sports Field 2', '운동장3': 'Sports Field 3', '운동장4': 'Sports Field 4', '운동장5': 'Sports Field 5',
   '성산홀': 'Seongsan Hall', '생명과학3관': 'Life Sciences Hall 3', '디자인예술1관': 'Design & Arts Hall 1', '웅지관': 'Ungji Hall',
   '경영1관': 'Business Hall 1', '사회과학1관': 'Social Sciences Hall 1', '사범1관': 'Education Hall 1', '재활과학1관': 'Rehabilitation Sciences Hall 1',
   '공학5관': 'Engineering Hall 5', '교수학습지원관': 'Teaching & Learning Support Hall',
@@ -97,7 +112,7 @@ const TER = (() => {
   const bytes = Uint8Array.from(atob(terrain.data), (c) => c.charCodeAt(0));
   return { ...terrain, h16: new Uint16Array(bytes.buffer) };
 })();
-function rawHeight(x, z) {
+export function rawHeight(x, z) {
   const T = TER;
   const fx = Math.min(Math.max((x - T.x0) / T.cell, 0), T.w - 1.001), fz = Math.min(Math.max((z - T.z0) / T.cell, 0), T.h - 1.001);
   const i = Math.floor(fx), j = Math.floor(fz), u = fx - i, v = fz - j;
@@ -119,7 +134,7 @@ export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])
   const all = b.name ? [b.name, ...b.aliases].sort((x, y) => isHall(y) - isHall(x)) : [];
   // partOf: 지도 이름표 글자에 갈려 따로 잡힌 같은 건물의 한 조각 → 그 건물의 층수·색을 따름
   const key = all.length ? all : b.partOf ? [b.partOf] : [];
-  const college = key.length ? (RULES.find(([k]) => key[0].includes(k))?.[1] ?? 'main') : 'unknown';
+  const college = key.length ? (RULES.find(([k]) => key[0].includes(k))?.[1] ?? (key.some((n) => /기숙사|학사\d/.test(n)) ? 'dorm' : 'main')) : 'unknown';
   const ko = all.length ? all.join(' · ') : b.partOf ? `${b.partOf} (일부)` : `미확인 건물 ${++unnamed}`;
   // 카카오 로드뷰로 확인한 층수가 있으면 그것을 씀 (붙은 건물은 가장 높은 값)
   const seen = key.map((n) => roadview.floors[n]).filter(Boolean);
@@ -139,6 +154,7 @@ export const BUILDINGS = campus.buildings.filter((b) => inCampus(b.c[0], b.c[1])
     ko,
     en: all.length ? all.map((n) => EN[n] ?? n).join(' · ') : b.partOf ? `${EN[b.partOf] ?? b.partOf} (part)` : `Unnamed building ${unnamed}`,
     part: !!b.partOf,
+    partOf: b.partOf || '',
     names: all,
     named: all.length > 0,
     field: false,
@@ -174,7 +190,7 @@ const PADS = BUILDINGS.map((b) => {
   const xs = b.poly.map((p) => p[0]), zs = b.poly.map((p) => p[1]), r = FLAT + BLEND;
   return { poly: b.poly, base: b.base, x0: Math.min(...xs) - r, x1: Math.max(...xs) + r, z0: Math.min(...zs) - r, z1: Math.max(...zs) + r };
 });
-function polyDist(poly, x, z) { // 윤곽 밖이면 가장 가까운 변까지 거리, 안이면 0
+export function polyDist(poly, x, z) { // 윤곽 밖이면 가장 가까운 변까지 거리, 안이면 0
   let inside = false, d2 = Infinity;
   for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
     const [xi, zi] = poly[i], [xj, zj] = poly[j];
@@ -202,8 +218,13 @@ BUILDINGS.sort((a, b) => (b.named - a.named) || a.ko.localeCompare(b.ko, 'ko', {
 
 // 주차장: OpenStreetMap 주차장 위치
 export const PARKING = parking.lots.filter((l) => inCampus(l.p[0], l.p[1])).map((l) => ({ ko: l.name, en: l.name.replace('주차장', 'Parking '), kind: 'p', x: l.p[0], z: l.p[1] }));
-export const LANDMARKS = campus.landmarks.filter((l) => l.kind !== 'g' && inCampus(l.p[0], l.p[1])).map((l) => ({ ko: l.name, en: EN[l.name] ?? l.name, kind: l.kind, x: l.p[0], z: l.p[1] }));
-export const GATES = campus.gates.map((g, i) => ({ id: 'gate' + i, ko: g.name + (i === 0 ? '' : '(추정)'), en: EN[g.name] ?? g.name, x: g.p[0], z: g.p[1] })).filter((g) => nearCampus(g.x, g.z, 40));
+// 이름이 모두 '주차장'이라 가장 가까운 건물로 구분
+PARKING.forEach((p, i) => {
+  p.id = 'pk' + i;
+  p.near = BUILDINGS.filter((b) => b.named).reduce((a, b) => { const d = polyDist(b.poly, p.x, p.z); return d < a.d ? { b, d } : a; }, { d: Infinity }).b;
+});
+export const LANDMARKS = campus.landmarks.filter((l) => l.kind !== 'g' && inCampus(l.p[0], l.p[1])).map((l, i) => ({ id: 'lm' + i, ko: l.name, en: EN[l.name] ?? l.name, kind: l.kind, x: l.p[0], z: l.p[1] }));
+export const GATES = campus.gates.map((g, i) => ({ id: 'gate' + i, ko: g.name + (i === 0 ? '' : '(추정)'), en: (EN[g.name] ?? g.name) + (i === 0 ? '' : ' (est.)'), x: g.p[0], z: g.p[1] })).filter((g) => nearCampus(g.x, g.z, 40));
 
 // 지면 범위 (m)
 const GR = campus.ground;

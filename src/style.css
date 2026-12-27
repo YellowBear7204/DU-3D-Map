@@ -31,7 +31,7 @@ main { flex: 1; display: flex; min-height: 0; position: relative; }
 #stage { flex: 1; position: relative; min-width: 0; isolation: isolate; z-index: 0; }
 #three, #map { position: absolute; inset: 0; }
 #three canvas { display: block; touch-action: none; }
-.label-layer { position: absolute; inset: 0; pointer-events: none; }
+.label-layer { position: absolute; inset: 0; pointer-events: none; z-index: 1; } /* 이름표가 버튼·경로 막대 위로 올라오지 않게 */
 .label { pointer-events: auto; font-size: 12px; white-space: nowrap; user-select: none; }
 .label.building { background: #fffffff0; border: 1px solid var(--line); padding: 3px 8px; border-radius: 999px; box-shadow: 0 2px 8px #0002; cursor: pointer; font-weight: 600; }
 .label.building:hover { background: var(--blue); color: #fff; }
@@ -239,3 +239,34 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 @media (max-width: 820px) { .est-note { line-height: 14px; max-height: 34px; } .est-note.full { max-height: none; } #panel #rSwap { margin-bottom: 6px !important; padding: 5px 0 !important; } }
 body.force-mobile .est-note { line-height: 14px; max-height: 34px; }
 body.force-mobile #panel #rSwap { margin-bottom: 6px !important; padding: 5px 0 !important; }
+
+/* 나침반·층 막대·즐겨찾기·길 안내 */
+.navpad #homeBtn { grid-column: auto; width: 42px; }
+#needle { display: inline-grid; justify-items: center; line-height: 1; font-size: 13px; color: #dc2626; pointer-events: none; }
+#needle i { font: 700 10px/1 system-ui, sans-serif; color: #0f172a; }
+.navhint { transition: opacity .5s; }
+.navhint.gone { opacity: 0; }
+.floorbar { position: absolute; left: 12px; top: 56px; max-height: calc(100% - 130px); overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; background: #fff; border-radius: 12px; box-shadow: 0 3px 12px #0003; z-index: 5; }
+.floorbar button { border: 0; background: none; min-width: 46px; min-height: 36px; padding: 4px 8px; flex: none; cursor: pointer; font-weight: 600; font-size: 13px; color: #334155; border-bottom: 1px solid var(--line); }
+.floorbar button:last-child { border-bottom: 0; }
+.floorbar button:hover { background: #eff6ff; }
+.floorbar button.on { background: var(--blue); color: #fff; }
+.quick { margin: 0 0 6px; }
+#results li.chips { display: flex; margin: 0; padding: 10px 12px; }
+#panel .card { position: relative; }
+#panel .card .star { position: absolute; right: 8px; top: 6px; width: 40px !important; margin: 0 !important; padding: 4px !important; border: 0 !important; background: none !important; font-size: 22px; line-height: 1.2; color: #eab308; }
+.card h3 { padding-right: 40px; }
+.label.landmark, .label.parking, .label.gate { pointer-events: auto; cursor: pointer; }
+#routeResult h4 { margin: 12px 0 4px; font-size: 14px; }
+.dirs { list-style: none; margin: 0; padding: 0; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+.dirs li + li { border-top: 1px solid var(--line); }
+#panel .dirs button { display: flex; gap: 10px; align-items: center; margin: 0 !important; padding: 9px 12px !important; border: 0 !important; border-radius: 0 !important; text-align: left; font-weight: 500 !important; font-size: 13px; line-height: 1.4; }
+#panel .dirs button:hover { background: #eff6ff !important; }
+.dirs i { font-style: normal; font-weight: 700; color: var(--blue); width: 18px; flex: none; text-align: center; font-size: 16px; }
+@media (max-width: 820px) { .navpad #homeBtn { width: 34px; } .floorbar { left: 8px; top: 40px; max-height: 190px; } #panel .quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; } #panel .quick .chip { flex: none; } }
+body.force-mobile .navpad #homeBtn { width: 34px; }
+body.force-mobile .floorbar { left: 8px; top: 40px; max-height: 190px; }
+body.force-mobile #panel .quick { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+body.force-mobile #panel .quick .chip { flex: none; }
+@media (max-width: 820px) { .routebar:not([hidden]) ~ .floorbar { top: 76px; max-height: 154px; } }
+body.force-mobile .routebar:not([hidden]) ~ .floorbar { top: 76px; max-height: 154px; }

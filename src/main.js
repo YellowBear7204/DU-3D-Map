@@ -1,7 +1,7 @@
 import './style.css';
-import { CAMPUS, COLLEGES, BUILDINGS, GATES, ME, toLocal, inCampus, distToBoundary, roomsOf, floorOfRoom, planOf, heightAt } from './data.js';
+import { CAMPUS, COLLEGES, BUILDINGS, GATES, LANDMARKS, PARKING, ME, toLocal, inCampus, distToBoundary, roomsOf, floorOfRoom, planOf, rawHeight, polyDist } from './data.js';
 import { t, nm, getLang, setLang } from './i18n.js';
-import { findRoute, placeOf } from './route.js';
+import { findRoute, placeOf, routeSteps } from './route.js';
 import { CampusScene } from './scene.js';
 
 const $ = (s, r = document) => r.querySelector(s);
@@ -11,24 +11,30 @@ const byId = (id) => BUILDINGS.find((b) => b.id === id);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
-  set: (k, v) => localStorage.setItem(k, JSON.stringify(v)),
+  set: (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* 저장 공간이 없거나 막힌 브라우저: 저장만 건너뜀 */ } },
 };
 
-const state = { college: '', building: '', floor: 0, room: '' };
+const state = { college: '', building: '', floor: 0, room: '', place: '', tab: 'explore' };
 let scene;
-try { scene = new CampusScene($('#three'), { onPick: (id) => selectBuilding(id, 0, true) }); }
+try { scene = new CampusScene($('#three'), { onPick: (id) => pickBuilding(id), onPlace: (p) => selectPlace(p) }); }
 catch (e) { $('#splash').innerHTML = '<p>이 기기나 브라우저에서 3D 화면(WebGL)을 열 수 없어요. 다른 브라우저로 열어 주세요.<br>3D graphics (WebGL) are not available here. Please try another browser.</p>'; throw e; }
 
 // ---------- 공통 ----------
 function opt(value, label, sel) { return `<option value="${esc(value)}"${sel ? ' selected' : ''}>${esc(label)}</option>`; }
 const NAMED = BUILDINGS.filter((b) => b.named && !b.field);
+const PLACES = [...GATES, ...LANDMARKS, ...PARKING];
+const placeById = (id) => PLACES.find((p) => p.id === id);
+// 주차장은 이름이 모두 같아 가까운 건물 이름을 붙임
+const full = (o) => (o?.near ? t('nearTo').replace('{p}', nm(o)).replace('{b}', nm(o.near)) : nm(o));
+// 지도에서 건물 조각('… (일부)')을 누르면 원래 건물을 고름
+const pickBuilding = (id) => { const b = byId(id); selectBuilding((b.partOf && NAMED.find((x) => x.names.includes(b.partOf))?.id) || id, 0, true); };
 function buildingOptions(sel, withGates = false) {
   let h = '';
   // '내 위치'는 GPS가 아직 안 켜져 있어도 항상 맨 위에 둠 (길찾기 출발 기본값)
   if (withGates) h += opt('me', `📍 ${nm(ME)}`, sel === 'me');
-  const group = (label, list) => (list.length ? `<optgroup label="${esc(label)}">${list.map((o) => opt(o.id, nm(o), sel === o.id)).join('')}</optgroup>` : '');
+  const group = (label, list) => (list.length ? `<optgroup label="${esc(label)}">${list.map((o) => opt(o.id, full(o), sel === o.id)).join('')}</optgroup>` : '');
   h += group(t('gates'), GATES);
-  return h + COLLEGES.map((c) => group(nm(c), NAMED.filter((b) => b.college === c.id))).join('');
+  return h + COLLEGES.map((c) => group(nm(c), NAMED.filter((b) => b.college === c.id))).join('') + group(t('places'), LANDMARKS) + group(t('parkings'), PARKING);
 }
 function floorOptions(b, sel, withAll) {
   let h = withAll ? opt(0, t('allFloors'), !sel) : '';
@@ -53,6 +59,7 @@ function applyI18n() {
   renderExplore();
   renderRouteForm();
   if (routeState.lastMsg) routeMsg(routeState.lastMsg, routeState.lastMsgN);
+  renderQuick();
   scene.refreshLabels();
 }
 
@@ -62,9 +69,12 @@ function showTab(name) {
   $$('.tabs button').forEach((b) => b.classList.toggle('on', b.dataset.tab === name));
   $$('[data-pane]').forEach((p) => (p.hidden = p.dataset.pane !== name));
   $('#panel').classList.add('open');
+  state.tab = name;
+  renderFloorBar();
+  syncBack();
 }
 $$('.tabs button').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
-$('#grab').addEventListener('click', () => $('#panel').classList.toggle('open'));
+$('#grab').addEventListener('click', () => { $('#panel').classList.toggle('open'); syncBack(); });
 
 // ---------- ① 대학 → ② 건물 → ③ 층 ----------
 function renderExplore() {
@@ -75,7 +85,9 @@ function renderExplore() {
   const b = byId(state.building);
   fSel.innerHTML = floorOptions(b, state.floor, true);
   fSel.disabled = !b;
+  renderFloorBar();
   const card = $('#buildingCard');
+  if (!b && state.place) { renderPlace(card); return; }
   if (!b) { card.hidden = true; return; }
   card.hidden = false;
   const college = COLLEGES.find((c) => c.id === b.college);
@@ -87,6 +99,7 @@ function renderExplore() {
     return;
   }
   card.innerHTML = `
+    <button id="favBtn" class="star" aria-pressed="${isFav(b.id)}" title="${esc(t(isFav(b.id) ? 'favDel' : 'favAdd'))}" aria-label="${esc(t(isFav(b.id) ? 'favDel' : 'favAdd'))}">${isFav(b.id) ? '★' : '☆'}</button>
     <h3>${esc(nm(b))} <span class="est">${t('estimate')}</span></h3>
     <p class="muted">${esc(nm(college))}</p>
     <dl>
@@ -102,22 +115,72 @@ function renderExplore() {
     ${state.room ? `<p class="roomNote">${esc(t(planOf(b, state.floor) ? 'roomHere' : 'roomFloor').replace('{r}', state.room))}</p>` : ''}
     <div class="row"><button class="primary" id="routeHere">${t('routeHere')}</button>
     <div class="pair"><button id="fromHere">${t('fromHere')}</button><button id="shareBtn">${t('share')}</button></div><p id="shareMsg" class="muted" role="status"></p></div>`;
+  $('#favBtn').onclick = () => { toggleFav(b.id); renderExplore(); };
   $('#fromHere').onclick = () => { routeState.from = b.id; clearRouteView(); renderRouteForm(); showTab('route'); $('#rTo').focus(); };
   $('#shareBtn').onclick = () => share(linkTo({ b: b.names[0], f: state.floor || '', r: state.room }), nm(b), $('#shareMsg'));
   $('#routeHere').onclick = () => { routeState.to = b.id; routeState.floor = state.floor || 1; renderRouteForm(); showTab('route'); runRoute(); };
-  $$('.chip', card).forEach((c) => (c.onclick = () => { routeState.to = b.id; routeState.floor = state.floor; renderRouteForm(); showTab('route'); runRoute(); }));
+  // 강의실을 누르면 지도에서 그 방을 보여 줌 (길찾기는 아래 버튼)
+  $$('.chip', card).forEach((c) => (c.onclick = () => selectBuilding(b.id, state.floor, false, c.dataset.room)));
 }
 function selectBuilding(id, floor = 0, fromScene = false, room = '') {
   const b = byId(id);
   state.building = id;
   state.floor = floor;
   state.room = room;
+  if (state.place) { state.place = ''; scene.setPin(null); }
   if (b?.named && !b.field) remember({ id, floor, room });
   if (b && ((state.college && state.college !== b.college) || !b.named)) state.college = b.college;
   renderExplore();
   if (fromScene || b) showTab('explore'); // 패널을 먼저 펼쳐야 카메라가 패널 위쪽에 건물을 맞춤
   scene.setFocus(id || null, floor || null, true, room || null);
 }
+// 패널이 접혀 있으면 접힌 채로 고름 (모바일 검색·층 막대). 접힌 뒤 넓어진 화면 가운데에 다시 맞춤
+function selectQuiet(id, floor, room = '', close = false) {
+  const shut = isNarrow() && (close || !$('#panel').classList.contains('open'));
+  selectBuilding(id, floor, false, room);
+  if (shut) { $('#panel').classList.remove('open'); scene.setFocus(id, floor || null, true, room || null); }
+}
+// 층 막대: 지도 위에서 바로 층 바꾸기
+function renderFloorBar() {
+  const bar = $('#floorBar'), b = byId(state.building);
+  bar.hidden = !(b && b.named && !b.field && b.floors > 1 && state.tab === 'explore');
+  if (bar.hidden) return;
+  const y = bar.dataset.b === b.id ? bar.scrollTop : 0;
+  bar.dataset.b = b.id;
+  bar.innerHTML = [0, ...Array.from({ length: b.floors }, (_, i) => b.floors - i)].map((f) => `<button data-f="${f}"${f === state.floor ? ' class="on" aria-current="true"' : ''}>${f ? `${f}${t('floorUnit')}` : t('whole')}</button>`).join('');
+  bar.scrollTop = y;
+  $('.on', bar)?.scrollIntoView({ block: 'nearest' });
+  $$('button', bar).forEach((x) => (x.onclick = () => selectQuiet(b.id, +x.dataset.f)));
+}
+// 장소(출입문·운동장·광장·주차장)
+function selectPlace(p, close = false) {
+  Object.assign(state, { college: '', building: '', floor: 0, room: '', place: p.id });
+  renderExplore();
+  showTab('explore');
+  if (close && isNarrow()) $('#panel').classList.remove('open');
+  scene.setFocus(null, null);
+  scene.setPin(p);
+  scene.lookAtXZ(p.x, p.z, 320);
+}
+function renderPlace(card) {
+  const p = placeById(state.place);
+  card.hidden = false;
+  card.innerHTML = `<h3>${esc(full(p))}</h3><p class="muted">${esc(t('placeNote'))}</p>
+    <div class="row"><button class="primary" id="routeHere">${t('routeHere')}</button>
+    <div class="pair"><button id="fromHere">${t('fromHere')}</button><button id="shareBtn">${t('share')}</button></div><p id="shareMsg" class="muted" role="status"></p></div>`;
+  $('#fromHere').onclick = () => { routeState.from = p.id; clearRouteView(); renderRouteForm(); showTab('route'); };
+  $('#routeHere').onclick = () => { routeState.to = p.id; routeState.floor = 1; renderRouteForm(); showTab('route'); runRoute(); };
+  $('#shareBtn').onclick = () => share(linkTo({ p: placeKey(p) }), full(p), $('#shareMsg'));
+}
+const placeKey = (p) => (p.near ? `${p.ko}@${p.near.names[0]}` : p.ko);
+// 즐겨찾기 (이 기기에만 저장)
+const favs = () => store.get('du_fav', []).filter((id) => byId(id));
+const isFav = (id) => favs().includes(id);
+function toggleFav(id) { store.set('du_fav', isFav(id) ? favs().filter((x) => x !== id) : [...favs(), id]); }
+// 시설 바로 찾기 단추
+const quickHtml = () => t('quick').split('|').map((q) => { const [label, word] = q.split('='); return `<button class="chip" data-q="${esc(word)}">${esc(label)}</button>`; }).join('');
+function bindQuick(root) { $$('[data-q]', root).forEach((c) => (c.onclick = () => { $('#q').value = c.dataset.q; $('#q').focus({ preventScroll: true }); suggest(); })); }
+function renderQuick() { $('#quick').innerHTML = quickHtml(); bindQuick($('#quick')); }
 $('#selCollege').addEventListener('change', (e) => { state.college = e.target.value; state.building = ''; state.floor = 0; state.room = ''; renderExplore(); scene.setFocus(null, null); });
 $('#selBuilding').addEventListener('change', (e) => selectBuilding(e.target.value, 0));
 $('#selFloor').addEventListener('change', (e) => selectBuilding(state.building, +e.target.value));
@@ -126,6 +189,7 @@ const NAV = { zin: () => scene.zoom(0.85), zout: () => scene.zoom(1.18), rl: () 
 $$('[data-nav]').forEach((b) => {
   let timer;
   const stop = () => clearInterval(timer);
+  b.addEventListener('click', (e) => { if (e.detail === 0) NAV[b.dataset.nav](); }); // 키보드 Enter·Space, 화면 읽기 프로그램
   b.addEventListener('pointerdown', (e) => { e.preventDefault(); const f = NAV[b.dataset.nav]; f(); if (b.dataset.nav !== 'top') timer = setInterval(f, 60); });
   ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => b.addEventListener(ev, stop));
 });
@@ -133,7 +197,15 @@ $$('[data-nav]').forEach((b) => {
 // (애니메이션 중에도 맞도록 위치 대신 크기로 계산: 펼침=패널 높이, 접힘=손잡이+탭 높이)
 scene.insetFn = () => homeInset();
 const homeInset = () => (!isNarrow() ? 0 : $('#panel').classList.contains('open') ? $('#panel').offsetHeight : $('#grab').offsetHeight + $('.tabs').offsetHeight);
-$('#homeBtn').addEventListener('click', () => { state.building = ''; state.floor = 0; state.room = ''; renderExplore(); clearRouteView(); scene.goHome(homeInset()); });
+// 나침반: 바늘이 북쪽을 가리킴. 누르면 북쪽이 위로
+$('#northBtn').addEventListener('click', () => scene.northUp());
+scene.onHeading = (a) => { $('#needle').style.transform = `rotate(${a}rad)`; };
+// 조작 안내는 한 번 만지거나 10초가 지나면 숨김
+const hideHint = () => $('#navHint').classList.add('gone');
+$('#stage').addEventListener('pointerdown', hideHint, { once: true });
+setTimeout(hideHint, 10000);
+$('#homeBtn').addEventListener('click', goHomeView);
+function goHomeView() { state.place = ''; scene.setPin(null); state.building = ''; state.floor = 0; state.room = ''; renderExplore(); clearRouteView(); scene.goHome(homeInset()); }
 
 // ---------- GPS 내 위치 ----------
 const gps = { watch: null, first: true, msgKey: '', msgN: '', last: null };
@@ -209,6 +281,7 @@ function clearRouteView() {
   route.active = route.waiting = false;
   routeState.lastMsg = '';
   scene.clearRoute();
+  if (!state.building) scene.setFocus(null, null); // 길찾기 때 흐려 둔 건물을 되돌림
   hideRouteBar();
   $('#routeResult').innerHTML = '';
 }
@@ -222,6 +295,7 @@ function renderRouteForm() {
   $('#rFrom').innerHTML = buildingOptions(routeState.from, true);
   $('#rTo').innerHTML = buildingOptions(routeState.to);
   const b = byId(routeState.to);
+  $('#rFloor').disabled = !b;
   if (routeState.floor > (b?.floors || 1)) routeState.floor = 1;
   $('#rSwap').disabled = routeState.from === 'me'; // '내 위치'는 도착지가 될 수 없음
   $('#rFloor').innerHTML = floorOptions(b, routeState.floor, false);
@@ -261,6 +335,8 @@ function runRoute(quiet = false) {
   route.waiting = false;
   if (!r) { route.active = false; out.innerHTML = `<p class="warn">${t('noRoute')}</p>`; scene.clearRoute(); hideRouteBar(); return null; }
   route.active = true;
+  scene.setPin(null);
+  syncBack();
   route.at = routeState.from === 'me' && ME.x != null ? { x: ME.x, z: ME.z } : null;
   const floor = r.noElevator ? 1 : routeState.floor;
   if (!quiet) scene.setFocus(routeState.to, floor > 1 ? floor : null, false);
@@ -269,8 +345,8 @@ function runRoute(quiet = false) {
   if (!quiet) scene.fitPoints(r.pts, homeInset());
   // 출입구 이름: '공학5관 입구' / '출구', 추정이면 표시
   const dn = (b, d) => `${esc(nm(b))} ${t(d.t === 'in' ? 'doorIn' : 'doorOut')}${d.checked ? '' : ` <span class="est">${t('doorEst')}</span>`}`;
-  const fromTxt = r.fromDoor ? (r.from.id === 'me' ? `${esc(nm(r.from))} → ${dn(r.fromB, r.fromDoor)}` : dn(r.from, r.fromDoor)) : esc(nm(r.from));
-  const steps = `${fromTxt} → ${r.toDoor ? dn(r.to, r.toDoor) : esc(nm(r.to))}`;
+  const fromTxt = r.fromDoor ? (r.from.id === 'me' ? `${esc(nm(r.from))} → ${dn(r.fromB, r.fromDoor)}` : dn(r.from, r.fromDoor)) : esc(full(r.from));
+  const steps = `${fromTxt} → ${r.toDoor ? dn(r.to, r.toDoor) : esc(full(r.to))}`;
   const away = outsideGate ? gps.last.away : 0;
   showRouteBar(r, floor);
   out.innerHTML = `
@@ -284,26 +360,51 @@ function runRoute(quiet = false) {
     <p class="steps">${steps}${floor > 1 ? ` → ${floor}${t('floorUnit')}` : ''}</p>
     <p class="muted">⛰ ${esc(climbText(r.pts))} <span class="est">${t('climbSrc')}</span></p>
     ${r.noElevator ? `<p class="warn">${t('warnNoElevator')}</p>` : ''}
+    ${routeState.barrier ? `<p class="muted">♿ ${esc(t('barrierNote'))}</p>` : ''}
+    ${r.indoor > 5 ? `<p class="muted">☔ ${esc(t('rainNote').replace('{n}', r.indoor))}</p>` : ''}
+    <h4>${t('steps')}</h4><ol class="dirs">${stepsHtml(r)}</ol>
     <button type="button" id="shareRoute">${t('share')}</button><p id="shareRouteMsg" class="muted" role="status"></p>`;
-  const key = (id) => byId(id)?.names[0] || GATES.find((g) => g.id === id)?.ko || '';
+  $$('.dirs button', out).forEach((x) => (x.onclick = () => scene.lookAtXZ(+x.dataset.x, +x.dataset.z)));
+  const key = (id) => byId(id)?.names[0] || (placeById(id) ? placeKey(placeById(id)) : '');
   $('#shareRoute').onclick = () => share(linkTo({ from: key(routeState.from), to: key(routeState.to), f: routeState.floor > 1 ? routeState.floor : '' }), nm(r.to), $('#shareRouteMsg'));
   return r;
 }
+// (건물 둘레를 평평하게 깎기 전의 원래 지형 높이를 씀)
 // 경로를 5m마다 재어 오르막·내리막 합계를 냄. 1m보다 작은 오르내림은 자료 오차로 보고 뺌
+// 길 안내 문장. 꺾는 곳에서 35m 안에 이름 있는 건물이 있으면 함께 알려 줌. 누르면 지도에서 그곳을 보여 줌
+function stepsHtml(r) {
+  const li = (icon, text, [x, z]) => `<li><button type="button" data-x="${x.toFixed(1)}" data-z="${z.toFixed(1)}"><i>${icon}</i>${esc(text)}</button></li>`;
+  const icons = { start: '●', left: '↰', right: '↱', slightLeft: '↖', slightRight: '↗', back: '↶' };
+  const rows = routeSteps(r.pts).map((s) => {
+    const near = s.turn === 'start' ? null : NAMED.map((b) => [polyDist(b.poly, ...s.p), b]).reduce((a, c) => (c[0] < a[0] ? c : a));
+    const text = (near && near[0] < 35 ? t('near').replace('{b}', nm(near[1])) : '') + t(`s_${s.turn}`).replace('{d}', t('dirs').split(',')[s.dir]).replace('{m}', Math.max(1, Math.round(s.meters))) + (s.cross ? t('cross').replace('{n}', s.cross) : '');
+    return li(icons[s.turn], text[0].toUpperCase() + text.slice(1), s.p);
+  });
+  return rows.join('') + li('⚑', t('arrive').replace('{b}', full(r.to)), r.pts[r.pts.length - 1]);
+}
 function climbText(pts) {
-  let up = 0, down = 0, ref = heightAt(...pts[0]);
+  let up = 0, down = 0, ref = rawHeight(...pts[0]), at = 0;
+  const prof = [[0, ref]]; // [거리, 높이]
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1], [bx, bz] = pts[i], n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 5));
     for (let k = 1; k <= n; k++) {
-      const d = heightAt(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n) - ref;
+      const y = rawHeight(ax + ((bx - ax) * k) / n, az + ((bz - az) * k) / n), d = y - ref;
+      at += Math.hypot(bx - ax, bz - az) / n;
+      prof.push([at, y]);
       if (Math.abs(d) < 1) continue;
       if (d > 0) up += d; else down -= d;
       ref += d;
     }
   }
-  return t('climb').replace('{u}', Math.round(up)).replace('{d}', Math.round(down));
+  // 가장 가파른 곳: 20m 넘는 구간마다 잰 경사 (짧은 구간은 자료 오차가 커서 뺌)
+  let s = 0;
+  for (let i = 0, j = 0; j < prof.length; j++) {
+    while (i < j && prof[j][0] - prof[i + 1][0] >= 20) i++;
+    if (prof[j][0] - prof[i][0] >= 20) s = Math.max(s, Math.abs(prof[j][1] - prof[i][1]) / (prof[j][0] - prof[i][0]));
+  }
+  return t('climb').replace('{s}', Math.round(s * 100)).replace('{u}', Math.round(up)).replace('{d}', Math.round(down));
 }
-['#rFrom', '#rTo', '#rFloor', '#rBarrier', '#rRain', '#rFast'].forEach((s) => $(s).addEventListener('change', () => { readRouteForm(); if (s === '#rTo') renderRouteForm(); }));
+['#rFrom', '#rTo', '#rFloor', '#rBarrier', '#rRain', '#rFast'].forEach((s) => $(s).addEventListener('change', () => { readRouteForm(); if (s === '#rTo' || s === '#rFrom') renderRouteForm(); if (s === '#rFrom' && routeState.from !== 'me' && gps.watch === null) gpsMsg(''); }));
 $('#rSwap').addEventListener('click', () => {
   readRouteForm();
   [routeState.from, routeState.to] = [routeState.to, routeState.from];
@@ -315,7 +416,7 @@ $('#rGo').addEventListener('click', () => { readRouteForm(); runRoute(); if (isN
 // 패널을 내렸을 때 화면 위에 보이는 경로 요약 (모바일)
 function showRouteBar(r, floor) {
   const bar = $('#routeBar');
-  bar.querySelector('.txt').innerHTML = `<b>${esc(nm(r.to))}${floor > 1 ? ` ${floor}${t('floorUnit')}` : ''}</b> · ${r.meters}${t('m')} · ${r.minutes}${t('min')}`;
+  bar.querySelector('.txt').innerHTML = `<b>${esc(full(r.to))}${floor > 1 ? ` ${floor}${t('floorUnit')}` : ''}</b> · ${r.meters}${t('m')} · ${r.minutes}${t('min')}`;
   bar.hidden = false;
 }
 function hideRouteBar() { $('#routeBar').hidden = true; }
@@ -344,31 +445,31 @@ function search(q) {
       if (floor) res.push({ b, floor, room: m[2].toUpperCase(), label: `${nm(b)} ${m[2]} · ${floor}${t('floorUnit')}` });
     }
   }
+  // 장소 (운동장·광장·출입문·주차장)
+  if (!m) for (const p of PLACES) if (`${full(p)}${p.ko}${p.en}`.replace(/\s/g, '').toLowerCase().includes(nameQ)) res.push({ place: p, label: `📍 ${full(p)}` });
   // 건물 안 시설 (카페·편의점·식당 등, 학교 VR 투어 자료)
   if (!m) for (const b of NAMED) {
     if (res.some((r) => r.b === b)) continue;
-    const f = b.facilities?.find((x) => x.replace(/\s/g, '').toLowerCase().includes(nameQ));
-    if (f) res.push({ b, floor: 0, label: `${f} · ${nm(b)}` });
+    const f = (b.facilities || []).filter((x) => x.replace(/\s/g, '').toLowerCase().includes(nameQ));
+    if (f.length) res.push({ b, floor: 0, label: `${f.join('·')} · ${nm(b)}` });
   }
   // 맞는 강의실이 있으면 그것을 앞에, 번호를 못 찾은 건물은 뒤에
   res.sort((p, q) => (p.miss ? 1 : 0) - (q.miss ? 1 : 0));
-  return res.slice(0, 12);
+  return res.slice(0, 20);
 }
 function goResult(r) {
-  state.college = r.b.college;
-  selectBuilding(r.b.id, r.floor, false, r.room);
+  if (r.place) selectPlace(r.place, true);
+  else { state.college = r.b.college; selectQuiet(r.b.id, r.floor, r.room, true); }
   closeResults();
   $('#q').value = '';
   $('#q').blur();
-  // 모바일: 패널을 접고, 넓어진 화면 가운데에 다시 맞춤
-  if (isNarrow()) { $('#panel').classList.remove('open'); scene.setFocus(state.building, state.floor || null, true, state.room || null); }
 }
 // 결과 목록: ↑↓로 고르고 Enter로 이동, Esc·바깥 누르기로 닫음
 let shown = [], cur = -1;
 function closeResults() { shown = []; cur = -1; $('#results').innerHTML = ''; }
-function showResults(res, head = '') {
+function showResults(res) {
   shown = res; cur = -1;
-  $('#results').innerHTML = (head ? `<li class="muted head">${esc(head)}</li>` : '') + res.map((r, i) => `<li data-i="${i}">${esc(r.label)}</li>`).join('');
+  $('#results').innerHTML = res.map((r, i) => `<li data-i="${i}">${esc(r.label)}</li>`).join('');
   $$('#results li[data-i]').forEach((li) => (li.onclick = () => goResult(res[+li.dataset.i])));
 }
 function suggest() { $('#q').value.trim() ? showResults(search($('#q').value)) : showRecent(); }
@@ -400,8 +501,13 @@ function remember(r) {
 }
 function showRecent() {
   const list = store.get('du_recent', []).map((x) => ({ b: byId(x.id), floor: x.floor, room: x.room })).filter((x) => x.b);
-  if (list.length) showResults(list.map((x) => ({ ...x, label: `${nm(x.b)}${x.room ? ` ${x.room}` : ''}${x.floor ? ` · ${x.floor}${t('floorUnit')}` : ''}` })), t('recent'));
-  else closeResults();
+  const fav = favs().map((id) => ({ b: byId(id), floor: 0, label: `★ ${nm(byId(id))}` }));
+  showResults([...fav, ...list.map((x) => ({ ...x, label: `${nm(x.b)}${x.room ? ` ${x.room}` : ''}${x.floor ? ` · ${x.floor}${t('floorUnit')}` : ''}` }))]);
+  const ul = $('#results'), li = (cls, h) => Object.assign(document.createElement('li'), { className: `muted ${cls}`, innerHTML: h });
+  if (list.length) ul.insertBefore(li('head', esc(t('recent'))), ul.children[fav.length]);
+  if (fav.length) ul.prepend(li('head', esc(t('fav'))));
+  ul.prepend(li('chips', quickHtml()));
+  bindQuick(ul);
 }
 
 // ---------- 공유 링크 ----------
@@ -421,13 +527,14 @@ async function share(url, title, msg) {
 }
 function openLink() {
   const h = new URLSearchParams(location.hash.slice(1));
-  const find = (n) => NAMED.find((b) => b.names.includes(n)) || GATES.find((g) => g.ko === n);
+  const find = (n) => NAMED.find((b) => b.names.includes(n)) || PLACES.find((p) => placeKey(p) === n);
   const floorIn = (b) => Math.min(Math.max(0, parseInt(h.get('f'), 10) || 0), b.floors || 1);
   const b = find(h.get('b')), to = find(h.get('to'));
   if (b?.names) {
     const r = h.get('r') || '', floor = (r && floorOfRoom(b, r)) || floorIn(b);
     selectBuilding(b.id, floor, false, r && floorOfRoom(b, r) ? r.toUpperCase() : '');
-  } else if (to) {
+  } else if (PLACES.includes(find(h.get('p')))) selectPlace(find(h.get('p')));
+  else if (to) {
     routeState.from = find(h.get('from'))?.id || 'me';
     routeState.to = to.id;
     routeState.floor = floorIn(to) || 1;
@@ -437,6 +544,21 @@ function openLink() {
   return true;
 }
 window.addEventListener('hashchange', openLink);
+
+// ---------- 휴대폰 뒤로 가기: 앱을 닫기 전에 패널 → 경로 → 고른 건물 순서로 하나씩 닫음 ----------
+let lastHash = location.hash;
+function syncBack() {
+  if (state.ready && isNarrow() && ($('#panel').classList.contains('open') || route.active || state.building || state.place) && !history.state?.du) history.pushState({ du: 1 }, '');
+}
+window.addEventListener('popstate', () => {
+  if (location.hash !== lastHash) { lastHash = location.hash; return; } // 링크로 이동한 것
+  if (!isNarrow() || history.state?.du) return;
+  if ($('#panel').classList.contains('open')) $('#panel').classList.remove('open');
+  else if (route.active) clearRouteView();
+  else if (state.building || state.place) goHomeView();
+  else { history.back(); return; }
+  syncBack();
+});
 
 // ---------- 3D / 실제 지도 ----------
 let kakaoMapReady = false;
@@ -469,7 +591,7 @@ function setDevice(d, first = false) {
   $('#panel').classList.toggle('open', !isNarrow());
   setTimeout(() => {
     scene.resize();
-    if (first) { scene.goHome(homeInset(), true); openLink(); }
+    if (first) { scene.goHome(homeInset(), true); state.ready = true; openLink(); } // ready: 첫 화면을 다 그린 뒤부터 뒤로 가기 기록을 남김
     else if (!route.active && !state.building) scene.goHome(homeInset());
   }, 320);
 }

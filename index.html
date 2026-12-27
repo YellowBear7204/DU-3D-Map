@@ -38,6 +38,7 @@
         <div id="map" hidden></div>
         <div id="navPad" class="navpad">
           <button id="homeBtn" data-i18n-title="navHome">⌂</button>
+          <button id="northBtn" data-i18n-title="navNorth"><span id="needle"><i>N</i>▲</span></button>
           <button data-nav="zin" data-i18n-title="navIn">＋</button>
           <button data-nav="zout" data-i18n-title="navOut">－</button>
           <button data-nav="rl" data-i18n-title="navRl">⟲</button>
@@ -50,6 +51,7 @@
         <div id="gpsMsg" class="gpsmsg" hidden><span class="txt"></span><button type="button" class="stop">✕</button></div>
         <div id="navHint" class="navhint"></div>
         <div id="routeBar" class="routebar" hidden><button type="button" class="txt"></button><button type="button" class="stop" aria-label="경로 지우기">✕</button></div>
+        <div id="floorBar" class="floorbar" hidden></div>
         <div class="est-note"><span class="est" data-i18n="estimate"></span> <span data-i18n="estimateNote"></span></div>
       </div>
 
@@ -62,6 +64,7 @@
 
         <section data-pane="explore">
           <p class="addr"><span id="campusAddr"></span></p>
+          <div id="quick" class="chips quick"></div>
           <label><span data-i18n="step1"></span><select id="selCollege"></select></label>
           <label><span data-i18n="step2"></span><select id="selBuilding"></select></label>
           <label><span data-i18n="step3"></span><select id="selFloor"></select></label>

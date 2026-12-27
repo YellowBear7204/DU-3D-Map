@@ -4,7 +4,7 @@ import { CSS2DRenderer, CSS2DObject } from 'three/examples/jsm/renderers/CSS2DRe
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import plansJson from './campus/plans.json';
 const PLANS_META = (n) => plansJson[n];
-import { BUILDINGS, LANDMARKS, PARKING, GATES, GROUND, GRID, MARKS, roomsOf, planOf, BRIDGES, heightAt, TERRAIN, inCampus } from './data.js';
+import { BUILDINGS, LANDMARKS, PARKING, GATES, GROUND, GRID, MARKS, roomsOf, planOf, BRIDGES, heightAt, TERRAIN, inCampus, campusRow } from './data.js';
 import { nm, t } from './i18n.js';
 import { fitPlan } from './planfit.js';
 
@@ -93,9 +93,10 @@ function roofGeometry(p, y) {
 }
 
 export class CampusScene {
-  constructor(container, { onPick } = {}) {
+  constructor(container, { onPick, onPlace } = {}) {
     this.container = container;
     this.onPick = onPick;
+    this.onPlace = onPlace;
     this.buildings = new Map();
     this.anim = null;
     this.focus = { building: null, floor: null };
@@ -106,6 +107,7 @@ export class CampusScene {
     r.shadowMap.type = THREE.PCFShadowMap;
     r.shadowMap.autoUpdate = false; // 해·건물이 멈춰 있을 때는 그림자를 다시 만들지 않음 (건물이 움직일 때만 갱신)
     container.appendChild(r.domElement);
+    r.domElement.addEventListener('webglcontextrestored', () => this.invalidate(true)); // 휴대폰이 그래픽 메모리를 회수했다가 돌아올 때
     this.labels = new CSS2DRenderer();
     this.labels.domElement.className = 'label-layer';
     container.appendChild(this.labels.domElement);
@@ -130,8 +132,6 @@ export class CampusScene {
     c.panSpeed = 1.2;
     c.touches = { ONE: THREE.TOUCH.PAN, TWO: THREE.TOUCH.DOLLY_ROTATE };
     c.addEventListener('start', () => (this.anim = null)); // 사용자가 움직이면 자동 카메라 이동 중단
-    c.listenToKeyEvents(window);
-    c.keyPanSpeed = 30;
     this.bindKeys();
 
     s.add(new THREE.HemisphereLight('#eef6ff', '#6f8f5f', 1.3));
@@ -186,18 +186,22 @@ export class CampusScene {
       P.push(x, heightAt(x, z), z); UV.push(i / nx, 1 - j / nz);
     }
     const edgeCount = new Map();
-    const addTri = (a, b, c) => {
-      const cx = (P[a * 3] + P[b * 3] + P[c * 3]) / 3, cz = (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2]) / 3;
-      if (!inCampus(cx, cz)) return;
+    const N = P.length / 3;
+    const addTri = (a, b, c, inRow) => {
+      if (!inRow((P[a * 3] + P[b * 3] + P[c * 3]) / 3)) return;
       IDX.push(a, b, c);
       for (const [u, v] of [[a, b], [b, c], [c, a]]) {
-        const k = u < v ? u + ',' + v : v + ',' + u;
+        const k = u < v ? u * N + v : v * N + u;
         edgeCount.set(k, (edgeCount.get(k) || 0) + 1);
       }
     };
-    for (let j = 0; j < nz; j++) for (let i = 0; i < nx; i++) {
-      const a = vid(i, j), b = vid(i + 1, j), c = vid(i, j + 1), d = vid(i + 1, j + 1);
-      addTri(a, c, b); addTri(b, c, d);
+    for (let j = 0; j < nz; j++) {
+      const zA = P[vid(0, j) * 3 + 2], zB = P[vid(0, j + 1) * 3 + 2];
+      const up = campusRow((zA * 2 + zB) / 3), low = campusRow((zA + zB * 2) / 3); // 위·아래 삼각형 무게중심 줄
+      for (let i = 0; i < nx; i++) {
+        const a = vid(i, j), b = vid(i + 1, j), c = vid(i, j + 1), d = vid(i + 1, j + 1);
+        addTri(a, c, b, up); addTri(b, c, d, low);
+      }
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
@@ -209,7 +213,7 @@ export class CampusScene {
     const S = [];
     for (const [k, n] of edgeCount) {
       if (n !== 1) continue;
-      const [u, v] = k.split(',').map(Number);
+      const u = Math.floor(k / N), v = k % N;
       const ux = P[u * 3], uy = P[u * 3 + 1], uz = P[u * 3 + 2], vx = P[v * 3], vy = P[v * 3 + 1], vz = P[v * 3 + 2];
       S.push(ux, uy, uz, vx, vy, vz, vx, -0.3, vz, ux, uy, uz, vx, -0.3, vz, ux, -0.3, uz);
     }
@@ -426,6 +430,7 @@ export class CampusScene {
     const add = (item, cls, y) => {
       const el = document.createElement('div');
       el.className = 'label ' + cls;
+      el.addEventListener('click', () => this.onPlace?.(item));
       const o = new CSS2DObject(el);
       o.position.set(item.x, heightAt(item.x, item.z) + y, item.z);
       o.userData.item = item;
@@ -462,12 +467,12 @@ export class CampusScene {
     });
   }
 
-  // 키보드: 방향키=이동(MapControls 기본), WASD=이동, Q/E=회전, R/F=기울기, +/-=확대·축소
+  // 키보드: 방향키·WASD=이동, Q/E=회전, R/F=기울기, +/-=확대·축소
   bindKeys() {
     window.addEventListener('keydown', (e) => {
-      if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || /INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName)) return;
       const k = e.key.toLowerCase();
-      const move = { w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0] }[k];
+      const move = { w: [0, -1], s: [0, 1], a: [-1, 0], d: [1, 0], arrowup: [0, -1], arrowdown: [0, 1], arrowleft: [-1, 0], arrowright: [1, 0] }[k];
       if (move) this.pan(move[0] * 40, move[1] * 40);
       else if (k === 'q') this.rotate(0.15);
       else if (k === 'e') this.rotate(-0.15);
@@ -507,6 +512,31 @@ export class CampusScene {
     const len = THREE.MathUtils.clamp(off.length() * f, this.controls.minDistance, this.controls.maxDistance);
     this.camera.position.copy(this.controls.target).add(off.setLength(len));
   }
+  // 북쪽이 위로 오게 돌림 (기울기·거리는 그대로)
+  northUp() {
+    const tg = this.controls.target.clone(), sph = new THREE.Spherical().setFromVector3(new THREE.Vector3().subVectors(this.camera.position, tg));
+    sph.theta = 0;
+    this.anim = { t: 0, fromPos: this.camera.position.clone(), fromTgt: tg.clone(), toPos: new THREE.Vector3().setFromSpherical(sph).add(tg), toTgt: tg };
+    this.invalidate();
+  }
+  // 지금 보는 방향을 유지한 채 한 지점으로 이동 (모바일 패널에 가리지 않게)
+  lookAtXZ(x, z, dist = 220) {
+    const dir = new THREE.Vector3().subVectors(this.camera.position, this.controls.target).normalize();
+    if (dir.y < 0.45) dir.setY(0.6).normalize();
+    this.flyTo(new THREE.Vector3(x, heightAt(x, z), z), dist, dir);
+  }
+  // 고른 장소(주차장·운동장·출입문) 표시. p = { x, z } 또는 null
+  setPin(p) {
+    if (!this.placePin) {
+      this.placePin = new THREE.Mesh(new THREE.ConeGeometry(6, 14, 20), new THREE.MeshStandardMaterial({ color: '#dc2626', emissive: '#450a0a' }));
+      this.placePin.rotation.x = Math.PI;
+      this.scene.add(this.placePin);
+    }
+    this.placePin.visible = !!p;
+    if (p) this.placePin.position.set(p.x, heightAt(p.x, p.z) + 9, p.z);
+    this.invalidate();
+  }
+
   topView() {
     const t = this.controls.target.clone();
     const d = Math.max(300, this.camera.position.distanceTo(t));
@@ -626,13 +656,15 @@ export class CampusScene {
     this.hitRoom = null;
     this.invalidate(true);
     this.clearPlan();
+    const selNames = this.buildings.get(buildingId)?.b.names || [];
     for (const [id, item] of this.buildings) {
       const sel = id === buildingId;
+      const piece = item.b.partOf && selNames.includes(item.b.partOf); // 고른 건물에서 갈라져 나온 조각
       item.floors.forEach((f, i) => {
         const n = item.b.field ? 0 : i + 1;
         f.mesh.visible = true;
         f.targetY = f.baseY;
-        f.targetOpacity = !buildingId || sel ? 1 : 0.22;
+        f.targetOpacity = !buildingId || sel ? 1 : piece ? (floor ? 0.55 : 1) : 0.22;
         if (sel && floor && n) {
           if (n > floor) { f.targetY = f.baseY + LIFT; f.targetOpacity = 0.1; }
           else if (n < floor) f.targetOpacity = 0.55;
@@ -960,6 +992,7 @@ export class CampusScene {
     fog.far = fog.near + 2100;
     this.renderer.render(this.scene, this.camera);
     this.labels.render(this.scene, this.camera);
+    this.onHeading?.(this.controls.getAzimuthalAngle());
     this.frame = (this.frame || 0) + 1;
     if (this.frame % 12 === 0 || this.need === 0) this.declutter();
   }
